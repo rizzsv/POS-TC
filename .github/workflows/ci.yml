@@ -18,10 +18,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup PHP 8.3
+      - name: Setup PHP 8.4
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          # composer.json allows ^8.3, but composer.lock pins symfony/* to v8.2.0,
+          # which requires php >=8.4.1. The lockfile was resolved under 8.4.
+          php-version: '8.4'
           extensions: pdo_sqlite, sqlite3, mbstring, intl, bcmath, zip, curl
           coverage: none
 
