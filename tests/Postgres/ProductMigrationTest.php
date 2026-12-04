@@ -7,11 +7,18 @@ use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * Pembuktian migration FT-02 dapat di-up, di-down, lalu di-up kembali
- * pada PostgreSQL.
+ * Pembuktian migration FT-02: skema terpasang, constraint ditegakkan, dan
+ * migration dapat di-down lalu di-up kembali pada PostgreSQL.
  *
- * Test ini mengelola skemanya sendiri sehingga tidak memakai trait refresh
- * database: urutan up–down–up adalah subjek yang diuji.
+ * Tabel `products`/`product_units` sengaja tidak di-drop. Seluruh suite
+ * PostgreSQL lain memakai database `temancanggih_test` yang sama, sehingga
+ * menghapus tabel di tengah run merusak test lain dan membuat hasil
+ * bergantung pada urutan eksekusi.
+ *
+ * Yang diuji adalah bagian yang benar-benar berubah oleh migration 100006,
+ * yaitu constraint faktor konversi integer. Rollback dan migrate ulang
+ * dijalankan pada migration itu saja, dengan pemulihan di `tearDown` agar
+ * kegagalan assertion tidak meninggalkan constraint tercabut.
  */
 class ProductMigrationTest extends TestCase
 {
@@ -33,114 +40,87 @@ class ProductMigrationTest extends TestCase
         ];
     }
 
-    /**
-     * Path migration FT-02, urut sesuai ketergantungan.
-     *
-     * @var array<int, string>
-     */
-    private const PATHS = [
-        'database/migrations/2026_12_04_100001_create_units_table.php',
-        'database/migrations/2026_12_04_100002_create_categories_table.php',
-        'database/migrations/2026_12_04_100003_create_products_table.php',
-        'database/migrations/2026_12_04_100004_create_product_units_table.php',
-        'database/migrations/2026_12_04_100005_add_prices_and_status_to_products.php',
-        'database/migrations/2026_12_04_100006_enforce_integer_conversion_factor.php',
-    ];
+    private const MIGRATION_006 = 'database/migrations/2026_12_04_100006_enforce_integer_conversion_factor.php';
 
-    private const TABLES = ['units', 'categories', 'products', 'product_units'];
+    private const INTEGER_CONSTRAINT = 'product_units_conversion_factor_integer';
 
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->assertSame('pgsql', DB::connection()->getDriverName());
-
-        // Mulai dari kondisi bersih agar urutan up–down–up terukur.
-        $this->rollback();
     }
 
     protected function tearDown(): void
     {
-        $this->rollback();
-
-        // Kembalikan skema FT-02 agar test lain pada suite ini menemukan
-        // tabel yang mereka butuhkan. Rollback saja akan meninggalkan
-        // database tanpa tabel FT-02.
-        $this->migrateUp();
+        // Pastikan constraint kembali terpasang, apa pun hasil test.
+        Artisan::call('migrate', ['--path' => self::MIGRATION_006, '--force' => true]);
 
         parent::tearDown();
     }
 
-    private function migrateUp(): void
+    public function test_ft02_schema_and_constraints_exist(): void
     {
-        foreach (self::PATHS as $path) {
-            Artisan::call('migrate', ['--path' => $path, '--force' => true]);
-        }
-    }
-
-    public function test_migration_runs_up_then_down_then_up_again(): void
-    {
-        // --- up ---
-        Artisan::call('migrate', ['--path' => self::PATHS[0], '--force' => true]);
-        Artisan::call('migrate', ['--path' => self::PATHS[1], '--force' => true]);
-        Artisan::call('migrate', ['--path' => self::PATHS[2], '--force' => true]);
-        Artisan::call('migrate', ['--path' => self::PATHS[3], '--force' => true]);
-
-        foreach (self::TABLES as $table) {
-            $this->assertTrue(DB::getSchemaBuilder()->hasTable($table), "up: {$table} harus ada");
+        foreach (['units', 'categories', 'products', 'product_units'] as $table) {
+            $this->assertTrue(DB::getSchemaBuilder()->hasTable($table), "Tabel {$table} harus ada");
         }
 
-        // Constraint pgsql terpasang pada up.
-        $constraints = $this->constraintNames('product_units');
+        $constraints = $this->constraintNames();
+
         $this->assertContains('product_units_conversion_factor_positive', $constraints);
         $this->assertContains('product_units_base_factor_is_one', $constraints);
-        $this->assertTrue($this->hasPartialUniqueIndex('product_units', 'product_units_single_base_unit'));
-
-        // --- down ---
-        $this->rollback();
-
-        foreach (self::TABLES as $table) {
-            $this->assertFalse(DB::getSchemaBuilder()->hasTable($table), "down: {$table} harus hilang");
-        }
-
-        // --- up kembali ---
-        Artisan::call('migrate', ['--path' => self::PATHS[0], '--force' => true]);
-        Artisan::call('migrate', ['--path' => self::PATHS[1], '--force' => true]);
-        Artisan::call('migrate', ['--path' => self::PATHS[2], '--force' => true]);
-        Artisan::call('migrate', ['--path' => self::PATHS[3], '--force' => true]);
-
-        foreach (self::TABLES as $table) {
-            $this->assertTrue(DB::getSchemaBuilder()->hasTable($table), "up kedua: {$table} harus ada");
-        }
-
-        $this->assertTrue($this->hasPartialUniqueIndex('product_units', 'product_units_single_base_unit'));
+        $this->assertContains(self::INTEGER_CONSTRAINT, $constraints);
+        $this->assertTrue($this->hasPartialUniqueIndex());
     }
 
-    private function rollback(): void
+    public function test_integer_constraint_can_be_rolled_back_and_reapplied(): void
     {
-        foreach (array_reverse(self::PATHS) as $path) {
-            Artisan::call('migrate:rollback', ['--path' => $path, '--force' => true]);
-        }
+        $this->assertContains(self::INTEGER_CONSTRAINT, $this->constraintNames());
+
+        Artisan::call('migrate:rollback', ['--path' => self::MIGRATION_006, '--force' => true]);
+        $this->assertNotContains(
+            self::INTEGER_CONSTRAINT,
+            $this->constraintNames(),
+            'Rollback harus mencabut constraint faktor integer',
+        );
+
+        Artisan::call('migrate', ['--path' => self::MIGRATION_006, '--force' => true]);
+        $this->assertContains(
+            self::INTEGER_CONSTRAINT,
+            $this->constraintNames(),
+            'Migrate ulang harus memasang kembali constraint',
+        );
+    }
+
+    public function test_rolled_back_migration_reports_pending_then_ran(): void
+    {
+        Artisan::call('migrate:rollback', ['--path' => self::MIGRATION_006, '--force' => true]);
+        Artisan::call('migrate:status', ['--path' => self::MIGRATION_006]);
+        $this->assertStringContainsString('Pending', Artisan::output());
+
+        Artisan::call('migrate', ['--path' => self::MIGRATION_006, '--force' => true]);
+        Artisan::call('migrate:status', ['--path' => self::MIGRATION_006]);
+        $this->assertStringContainsString('Ran', Artisan::output());
     }
 
     /**
      * @return array<int, string>
      */
-    private function constraintNames(string $table): array
+    private function constraintNames(): array
     {
         $rows = DB::select(
             'select conname from pg_constraint where conrelid = ?::regclass',
-            [$table],
+            ['product_units'],
         );
 
         return array_map(fn ($row) => (string) $row->conname, $rows);
     }
 
-    private function hasPartialUniqueIndex(string $table, string $indexName): bool
+    private function hasPartialUniqueIndex(): bool
     {
         $row = DB::selectOne(
             'select indexdef from pg_indexes where tablename = ? and indexname = ?',
-            [$table, $indexName],
+            ['product_units', 'product_units_single_base_unit'],
         );
 
         if ($row === null) {
