@@ -1,6 +1,9 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\ProductController;
+use App\Http\Controllers\UnitController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -25,4 +28,43 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::put('/users/{user}/access', [UserController::class, 'updateAccess'])
         ->name('users.access.update');
+
+    Route::middleware('permission:products.view')->group(function () {
+        Route::get('/products', [ProductController::class, 'index'])->name('products.index');
+    });
+
+    Route::post('/products', [ProductController::class, 'store'])->name('products.store');
+
+    Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
+
+    Route::delete('/products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
+
+    Route::post('/products/{product}/units', [ProductController::class, 'storeUnit'])
+        ->name('products.units.store');
+
+    Route::put('/products/{product}/units/{productUnit}', [ProductController::class, 'updateUnitPrice'])
+        ->name('products.units.price');
+
+    Route::delete('/products/{product}/units/{productUnit}', [ProductController::class, 'destroyUnit'])
+        ->name('products.units.destroy');
+
+    Route::get('/categories', [CategoryController::class, 'index'])
+        ->middleware('permission:categories.manage')
+        ->name('categories.index');
+
+    Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
+
+    Route::put('/categories/{category}', [CategoryController::class, 'update'])->name('categories.update');
+
+    Route::delete('/categories/{category}', [CategoryController::class, 'destroy'])->name('categories.destroy');
+
+    Route::get('/units', [UnitController::class, 'index'])
+        ->middleware('permission:units.manage')
+        ->name('units.index');
+
+    Route::post('/units', [UnitController::class, 'store'])->name('units.store');
+
+    Route::put('/units/{unit}', [UnitController::class, 'update'])->name('units.update');
+
+    Route::delete('/units/{unit}', [UnitController::class, 'destroy'])->name('units.destroy');
 });
