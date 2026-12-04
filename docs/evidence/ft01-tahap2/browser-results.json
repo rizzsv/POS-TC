@@ -1,0 +1,130 @@
+{
+  "base": "http://127.0.0.1:8081",
+  "results": [
+    {
+      "scenario": "A1 Halaman login",
+      "expected": "Form email + password tampil",
+      "actual": "email=True password=True",
+      "status": "PASS",
+      "screenshot": "screenshots/A1-login-page.png"
+    },
+    {
+      "scenario": "A2 Login valid",
+      "expected": "Dialihkan ke /users",
+      "actual": "http://127.0.0.1:8081/users",
+      "status": "PASS",
+      "screenshot": "screenshots/A2-login-valid.png"
+    },
+    {
+      "scenario": "A3 Login password salah",
+      "expected": "Pesan error generik tampil",
+      "actual": "pesan_generik=True",
+      "status": "PASS",
+      "screenshot": "screenshots/A3-wrong-password.png"
+    },
+    {
+      "scenario": "A4 Email tak terdaftar",
+      "expected": "Pesan sama, tidak membocorkan keberadaan akun",
+      "actual": "pesan_sama=True bocor=False",
+      "status": "PASS",
+      "screenshot": "screenshots/A4-unknown-email.png"
+    },
+    {
+      "scenario": "A5 Rate limit login",
+      "expected": "Blokir setelah melewati ambang 5",
+      "actual": "tidak terblokir",
+      "status": "FAIL",
+      "screenshot": "screenshots/A5-rate-limited.png"
+    },
+    {
+      "scenario": "B1 Logout",
+      "expected": "Kembali ke /login",
+      "actual": "http://127.0.0.1:8081/login",
+      "status": "PASS",
+      "screenshot": "screenshots/B1-logout.png"
+    },
+    {
+      "scenario": "B2 Tombol Back setelah logout",
+      "expected": "Tidak memulihkan halaman privat",
+      "actual": "url=http://127.0.0.1:8081/login tampil_daftar=False",
+      "status": "PASS",
+      "screenshot": "screenshots/B2-back-button.png"
+    },
+    {
+      "scenario": "B3 Akses /users setelah logout",
+      "expected": "Redirect ke /login",
+      "actual": "http://127.0.0.1:8081/login",
+      "status": "PASS",
+      "screenshot": "screenshots/B3-direct-private-url.png"
+    },
+    {
+      "scenario": "C1 Daftar user",
+      "expected": "Menampilkan user dalam business",
+      "actual": "kasir_tampil=True",
+      "status": "PASS",
+      "screenshot": "screenshots/C1-users-list.png"
+    },
+    {
+      "scenario": "C2 Data sensitif",
+      "expected": "Tidak ada hash password di HTML",
+      "actual": "bocor=False",
+      "status": "PASS",
+      "screenshot": null
+    },
+    {
+      "scenario": "C3 Validasi form",
+      "expected": "Pesan validasi server tampil",
+      "actual": "aria_invalid=3 pesan=3",
+      "status": "PASS",
+      "screenshot": "screenshots/C3-validation.png"
+    },
+    {
+      "scenario": "C4 Buat user",
+      "expected": "User baru muncul di daftar",
+      "actual": "muncul=True",
+      "status": "PASS",
+      "screenshot": "screenshots/C4-create-user.png"
+    },
+    {
+      "scenario": "D1 Kasir tanpa permission",
+      "expected": "Akses /users ditolak 403",
+      "actual": "http_status=403 ditolak=True",
+      "status": "PASS",
+      "screenshot": "screenshots/D1-kasir-forbidden.png"
+    },
+    {
+      "scenario": "D2 Isolasi business",
+      "expected": "Owner business B tidak melihat user business A",
+      "actual": "bocor=False",
+      "status": "PASS",
+      "screenshot": "screenshots/D2-business-isolation.png"
+    },
+    {
+      "scenario": "E1 Owner terakhir dinonaktifkan",
+      "expected": "Ditolak, invariant terjaga",
+      "actual": "owner_masih_aktif=True pesan_ditolak=False",
+      "status": "PASS",
+      "screenshot": "screenshots/E1-owner-protection.png"
+    },
+    {
+      "scenario": "F1 Console errors",
+      "expected": "Tidak ada error JS",
+      "actual": "3 error",
+      "status": "WARN",
+      "screenshot": null
+    },
+    {
+      "scenario": "F2 Failed requests",
+      "expected": "Tidak ada request gagal / 5xx",
+      "actual": "0 gagal",
+      "status": "PASS",
+      "screenshot": null
+    }
+  ],
+  "consoleErrors": [
+    "http://127.0.0.1:8081/login :: Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "http://127.0.0.1:8081/login :: Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "http://127.0.0.1:8081/login :: Failed to load resource: the server responded with a status of 403 (Forbidden)"
+  ],
+  "failedRequests": []
+}
