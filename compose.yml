@@ -10,6 +10,10 @@ services:
     working_dir: /var/www/html
     volumes:
       - ./:/var/www/html
+      # vendor dan bootstrap/cache disimpan di overlay Docker, bukan bind mount
+      # 9p/DrvFs dari D:\ yang sangat lambat untuk banyak pembacaan file.
+      - pos_tc_app_vendor:/var/www/html/vendor
+      - pos_tc_app_bootstrap_cache:/var/www/html/bootstrap/cache
     env_file:
       - .env
     environment:
@@ -65,6 +69,10 @@ services:
       - --timeout=90
     volumes:
       - ./:/var/www/html
+      # Volume yang sama dengan app agar dependensi dan cache bootstrap
+      # konsisten antar proses.
+      - pos_tc_app_vendor:/var/www/html/vendor
+      - pos_tc_app_bootstrap_cache:/var/www/html/bootstrap/cache
     env_file:
       - .env
     environment:
@@ -131,6 +139,12 @@ services:
       - pos-tc-network
 
 volumes:
+  # Overlay Docker untuk dependensi dan cache bootstrap. Menghindari bind mount
+  # 9p/DrvFs (D:\) yang lambat untuk ratusan pembacaan file per request.
+  pos_tc_app_vendor:
+    name: pos_tc_app_vendor
+  pos_tc_app_bootstrap_cache:
+    name: pos_tc_app_bootstrap_cache
   pos_tc_postgres_data:
     name: pos_tc_postgres_data
   pos_tc_redis_data:
