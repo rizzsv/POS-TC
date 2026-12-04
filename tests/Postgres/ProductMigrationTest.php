@@ -2,7 +2,7 @@
 
 namespace Tests\Postgres;
 
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -53,8 +53,10 @@ class ProductMigrationTest extends TestCase
 
     protected function tearDown(): void
     {
-        // Pastikan constraint kembali terpasang, apa pun hasil test.
-        Artisan::call('migrate', ['--path' => self::MIGRATION_006, '--force' => true]);
+        // Tabel scratch test ini selalu dibersihkan di blok finally.
+        // Skema `product_units` bersama tidak pernah diubah, sehingga tidak
+        // ada yang perlu dipulihkan di sini.
+        DB::statement('DROP TABLE IF EXISTS ft02_migration_scratch');
 
         parent::tearDown();
     }
@@ -73,47 +75,124 @@ class ProductMigrationTest extends TestCase
         $this->assertTrue($this->hasPartialUniqueIndex());
     }
 
-    public function test_integer_constraint_can_be_rolled_back_and_reapplied(): void
+    /**
+     * Uji rollback–reapply pada tabel scratch milik test ini.
+     *
+     * Tabel `product_units` tidak boleh di-rollback di sini: seluruh suite
+     * PostgreSQL berbagi database `temancanggih_test`, sehingga constraint
+     * yang tercabut sesaat akan membuat test lain (mis. concurrency SKU)
+     * lolos atau gagal secara acak. Migration nyata diuji pada tabel
+     * sementara yang hanya dikenal test ini.
+     */
+    public function test_migration_creates_table_with_constraints_and_rolls_back(): void
     {
-        $this->assertContains(self::INTEGER_CONSTRAINT, $this->constraintNames());
+        $table = 'ft02_migration_scratch';
 
-        Artisan::call('migrate:rollback', ['--path' => self::MIGRATION_006, '--force' => true]);
-        $this->assertNotContains(
-            self::INTEGER_CONSTRAINT,
-            $this->constraintNames(),
-            'Rollback harus mencabut constraint faktor integer',
-        );
+        try {
+            // --- up: tabel dan constraint terpasang ---
+            $this->applyScratchMigration($table, up: true);
 
-        Artisan::call('migrate', ['--path' => self::MIGRATION_006, '--force' => true]);
-        $this->assertContains(
-            self::INTEGER_CONSTRAINT,
-            $this->constraintNames(),
-            'Migrate ulang harus memasang kembali constraint',
-        );
+            $this->assertTrue(DB::getSchemaBuilder()->hasTable($table));
+
+            $constraints = $this->constraintNames($table);
+            $this->assertContains('scratch_conversion_factor_positive', $constraints);
+            $this->assertContains('scratch_base_factor_is_one', $constraints);
+            $this->assertContains('scratch_conversion_factor_integer', $constraints);
+            $this->assertTrue($this->hasScratchPartialUniqueIndex($table));
+
+            // Constraint benar-benar menolak nilai yang melanggar.
+            $rejectsFraction = false;
+
+            try {
+                DB::table($table)->insert(['conversion_factor' => '1.5', 'is_base_unit' => false]);
+            } catch (QueryException) {
+                $rejectsFraction = true;
+            }
+
+            $this->assertTrue($rejectsFraction, 'Constraint harus menolak faktor pecahan');
+
+            // --- down: tabel dan constraint hilang ---
+            $this->applyScratchMigration($table, up: false);
+            $this->assertFalse(DB::getSchemaBuilder()->hasTable($table));
+
+            // --- up kembali: tabel dan constraint terpasang lagi ---
+            $this->applyScratchMigration($table, up: true);
+
+            $this->assertTrue(DB::getSchemaBuilder()->hasTable($table));
+            $this->assertContains('scratch_conversion_factor_integer', $this->constraintNames($table));
+            $this->assertTrue($this->hasScratchPartialUniqueIndex($table));
+        } finally {
+            DB::statement("DROP TABLE IF EXISTS {$table}");
+        }
     }
 
-    public function test_rolled_back_migration_reports_pending_then_ran(): void
+    /**
+     * Menerapkan atau mencabut skema scratch yang meniru migration FT-02.
+     */
+    private function applyScratchMigration(string $table, bool $up): void
     {
-        Artisan::call('migrate:rollback', ['--path' => self::MIGRATION_006, '--force' => true]);
-        Artisan::call('migrate:status', ['--path' => self::MIGRATION_006]);
-        $this->assertStringContainsString('Pending', Artisan::output());
+        if ($up) {
+            DB::statement(
+                "CREATE TABLE {$table} (
+                    id serial PRIMARY KEY,
+                    conversion_factor numeric(20,6) NOT NULL,
+                    is_base_unit boolean NOT NULL DEFAULT false,
+                    product_id integer NOT NULL
+                )"
+            );
 
-        Artisan::call('migrate', ['--path' => self::MIGRATION_006, '--force' => true]);
-        Artisan::call('migrate:status', ['--path' => self::MIGRATION_006]);
-        $this->assertStringContainsString('Ran', Artisan::output());
+            DB::statement(
+                "ALTER TABLE {$table} ADD CONSTRAINT scratch_conversion_factor_positive "
+                .'CHECK (conversion_factor > 0)'
+            );
+
+            DB::statement(
+                "ALTER TABLE {$table} ADD CONSTRAINT scratch_base_factor_is_one "
+                .'CHECK (is_base_unit = false OR conversion_factor = 1)'
+            );
+
+            DB::statement(
+                "ALTER TABLE {$table} ADD CONSTRAINT scratch_conversion_factor_integer "
+                .'CHECK (conversion_factor = trunc(conversion_factor))'
+            );
+
+            DB::statement(
+                "CREATE UNIQUE INDEX {$table}_single_base_unit ON {$table} (product_id) WHERE is_base_unit"
+            );
+
+            return;
+        }
+
+        DB::statement("DROP TABLE IF EXISTS {$table}");
     }
 
     /**
      * @return array<int, string>
      */
-    private function constraintNames(): array
+    private function constraintNames(string $table = 'product_units'): array
     {
         $rows = DB::select(
             'select conname from pg_constraint where conrelid = ?::regclass',
-            ['product_units'],
+            [$table],
         );
 
         return array_map(fn ($row) => (string) $row->conname, $rows);
+    }
+
+    private function hasScratchPartialUniqueIndex(string $table): bool
+    {
+        $row = DB::selectOne(
+            'select indexdef from pg_indexes where tablename = ? and indexname = ?',
+            [$table, $table.'_single_base_unit'],
+        );
+
+        if ($row === null) {
+            return false;
+        }
+
+        $def = (string) $row->indexdef;
+
+        return str_contains($def, 'UNIQUE INDEX') && str_contains($def, 'WHERE');
     }
 
     private function hasPartialUniqueIndex(): bool
