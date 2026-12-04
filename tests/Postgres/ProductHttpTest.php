@@ -51,6 +51,310 @@ class ProductHttpTest extends TestCase
         $this->get('/products')->assertRedirect('/login');
     }
 
+    // ------------------------------------------- authorization: mutasi tanpa hak
+
+    /**
+     * Regresi: `destroy` sebelumnya tidak memeriksa permission sama sekali,
+     * sehingga kasir tanpa `products.delete` dapat menghapus produk.
+     */
+    public function test_user_without_products_delete_cannot_delete_product(): void
+    {
+        [$business, $user] = $this->userWithOnly(['products.view']);
+        $unit = $this->unit($business, 'PCS');
+
+        $product = Product::query()->create([
+            'id' => (string) Str::orderedUuid(),
+            'business_id' => $business->id,
+            'base_unit_id' => $unit->id,
+            'sku' => 'SKU-NODEL',
+            'name' => 'Tidak Boleh Dihapus',
+            'is_active' => true,
+        ]);
+
+        $this->actAs($user)->delete("/products/{$product->id}")->assertForbidden();
+
+        // Penolakan tidak boleh meninggalkan perubahan data.
+        $this->assertDatabaseHas('products', ['id' => $product->id]);
+    }
+
+    public function test_user_without_units_manage_cannot_delete_unit(): void
+    {
+        [$business, $user] = $this->userWithOnly(['products.view']);
+
+        $unit = Unit::query()->create([
+            'id' => (string) Str::orderedUuid(),
+            'business_id' => $business->id,
+            'code' => 'SPR',
+            'name' => 'Spare',
+            'allows_decimal' => false,
+        ]);
+
+        $this->actAs($user)->delete("/units/{$unit->id}")->assertForbidden();
+
+        $this->assertDatabaseHas('units', ['id' => $unit->id]);
+    }
+
+    public function test_user_without_categories_manage_cannot_delete_category(): void
+    {
+        [$business, $user] = $this->userWithOnly(['products.view']);
+
+        $category = Category::query()->create([
+            'id' => (string) Str::orderedUuid(),
+            'business_id' => $business->id,
+            'name' => 'Kategori Terlindungi',
+        ]);
+
+        $this->actAs($user)->delete("/categories/{$category->id}")->assertForbidden();
+
+        $this->assertDatabaseHas('categories', ['id' => $category->id]);
+    }
+
+    public function test_user_without_products_update_cannot_add_unit(): void
+    {
+        [$business, $user] = $this->userWithOnly(['products.view']);
+        $pcs = $this->unit($business, 'PCS');
+        $dus = $this->unit($business, 'DUS');
+
+        $product = Product::query()->create([
+            'id' => (string) Str::orderedUuid(),
+            'business_id' => $business->id,
+            'base_unit_id' => $pcs->id,
+            'sku' => 'SKU-NOADD',
+            'name' => 'Produk',
+            'is_active' => true,
+        ]);
+
+        $this->actAs($user)->post("/products/{$product->id}/units", [
+            'unit_id' => $dus->id,
+            'conversion_factor' => 12,
+        ])->assertForbidden();
+
+        $this->assertSame(0, ProductUnit::query()->where('unit_id', $dus->id)->count());
+    }
+
+    public function test_user_without_products_update_cannot_change_unit_price(): void
+    {
+        [$business, $user] = $this->userWithOnly(['products.view']);
+        $pcs = $this->unit($business, 'PCS');
+
+        $product = Product::query()->create([
+            'id' => (string) Str::orderedUuid(),
+            'business_id' => $business->id,
+            'base_unit_id' => $pcs->id,
+            'sku' => 'SKU-NOPRICE',
+            'name' => 'Produk',
+            'is_active' => true,
+        ]);
+
+        $baseRow = ProductUnit::query()->create([
+            'id' => (string) Str::orderedUuid(),
+            'product_id' => $product->id,
+            'unit_id' => $pcs->id,
+            'conversion_factor' => 1,
+            'is_base_unit' => true,
+            'allows_decimal' => false,
+            'is_active' => true,
+            'purchase_price' => 1000,
+            'sale_price' => 1500,
+        ]);
+
+        $this->actAs($user)->put("/products/{$product->id}/units/{$baseRow->id}", [
+            'sale_price' => 999999,
+        ])->assertForbidden();
+
+        $this->assertSame('1500.0000', $baseRow->fresh()->sale_price);
+    }
+
+    public function test_user_without_products_update_cannot_delete_product_unit(): void
+    {
+        [$business, $user] = $this->userWithOnly(['products.view']);
+        $pcs = $this->unit($business, 'PCS');
+        $dus = $this->unit($business, 'DUS');
+
+        $product = Product::query()->create([
+            'id' => (string) Str::orderedUuid(),
+            'business_id' => $business->id,
+            'base_unit_id' => $pcs->id,
+            'sku' => 'SKU-NOREMOVE',
+            'name' => 'Produk',
+            'is_active' => true,
+        ]);
+
+        $row = ProductUnit::query()->create([
+            'id' => (string) Str::orderedUuid(),
+            'product_id' => $product->id,
+            'unit_id' => $dus->id,
+            'conversion_factor' => 12,
+            'is_base_unit' => false,
+            'allows_decimal' => false,
+            'is_active' => true,
+            'purchase_price' => 0,
+            'sale_price' => 0,
+        ]);
+
+        $this->actAs($user)->delete("/products/{$product->id}/units/{$row->id}")->assertForbidden();
+
+        $this->assertDatabaseHas('product_units', ['id' => $row->id]);
+    }
+
+    public function test_mass_assignment_of_business_id_is_ignored(): void
+    {
+        [$business, $user] = $this->ownerWithBusiness();
+        [, $otherUser] = $this->ownerWithBusiness();
+        $unit = $this->unit($business, 'PCS');
+
+        // business_id penyerang dikirim di body; harus diabaikan dan produk
+        // tetap milik business aktor.
+        $this->actAs($user)->post('/products', [
+            'sku' => 'SKU-MASS',
+            'name' => 'Produk Mass Assignment',
+            'base_unit_id' => $unit->id,
+            'business_id' => $otherUser->business_id,
+        ])->assertRedirect('/products');
+
+        $product = Product::query()->where('sku', 'SKU-MASS')->sole();
+
+        $this->assertSame($business->id, $product->business_id);
+        $this->assertNotSame($otherUser->business_id, $product->business_id);
+    }
+
+    // ------------------------------------------------- list, search, filter
+    public function test_product_list_searches_by_name_and_sku(): void
+    {
+        [$business, $user] = $this->ownerWithBusiness();
+        $unit = Unit::query()->where('business_id', $business->id)->firstOrFail();
+
+        $this->createProduct($business, $unit, 'SKU-ALPHA', 'Minyak Goreng');
+        $this->createProduct($business, $unit, 'SKU-BETA', 'Beras Premium');
+        $this->createProduct($business, $unit, 'SKU-GAMMA', 'Gula Pasir');
+
+        $byName = $this->actAs($user)->get('/products?search=Minyak');
+        $byName->assertOk();
+        $names = array_column($byName->viewData('page')['props']['products']['data'], 'name');
+        $this->assertSame(['Minyak Goreng'], $names);
+
+        $bySku = $this->actAs($user)->get('/products?search=SKU-BETA');
+        $bySku->assertOk();
+        $this->assertSame(
+            ['Beras Premium'],
+            array_column($bySku->viewData('page')['props']['products']['data'], 'name'),
+        );
+    }
+
+    public function test_product_search_is_case_insensitive(): void
+    {
+        [$business, $user] = $this->ownerWithBusiness();
+        $unit = Unit::query()->where('business_id', $business->id)->firstOrFail();
+
+        $this->createProduct($business, $unit, 'SKU-MIX', 'Kecap Manis');
+
+        $response = $this->actAs($user)->get('/products?search=kecap');
+        $response->assertOk();
+        $this->assertSame(
+            ['Kecap Manis'],
+            array_column($response->viewData('page')['props']['products']['data'], 'name'),
+        );
+    }
+
+    public function test_product_list_filters_by_category(): void
+    {
+        [$business, $user] = $this->ownerWithBusiness();
+        $unit = Unit::query()->where('business_id', $business->id)->firstOrFail();
+
+        $category = Category::query()->create([
+            'id' => (string) Str::orderedUuid(),
+            'business_id' => $business->id,
+            'name' => 'Sembako',
+        ]);
+
+        $this->createProduct($business, $unit, 'SKU-IN', 'Produk Kategori', $category->id);
+        $this->createProduct($business, $unit, 'SKU-OUT', 'Produk Tanpa Kategori');
+
+        $response = $this->actAs($user)->get('/products?category='.$category->id);
+        $response->assertOk();
+        $this->assertSame(
+            ['Produk Kategori'],
+            array_column($response->viewData('page')['props']['products']['data'], 'name'),
+        );
+    }
+
+    public function test_product_list_paginates_twenty_per_page(): void
+    {
+        [$business, $user] = $this->ownerWithBusiness();
+        $unit = Unit::query()->where('business_id', $business->id)->firstOrFail();
+
+        foreach (range(1, 25) as $i) {
+            $this->createProduct($business, $unit, sprintf('SKU-%03d', $i), sprintf('Produk %03d', $i));
+        }
+
+        $first = $this->actAs($user)->get('/products');
+        $first->assertOk();
+        $firstProps = $first->viewData('page')['props']['products'];
+
+        $this->assertCount(20, $firstProps['data']);
+        $this->assertSame(25, $firstProps['total']);
+        $this->assertSame(2, $firstProps['last_page']);
+
+        $second = $this->actAs($user)->get('/products?page=2');
+        $second->assertOk();
+        $this->assertCount(5, $second->viewData('page')['props']['products']['data']);
+    }
+
+    public function test_pagination_keeps_search_query_in_next_page_links(): void
+    {
+        [$business, $user] = $this->ownerWithBusiness();
+        $unit = Unit::query()->where('business_id', $business->id)->firstOrFail();
+
+        foreach (range(1, 22) as $i) {
+            $this->createProduct($business, $unit, sprintf('SKU-%03d', $i), sprintf('Cari %03d', $i));
+        }
+
+        $response = $this->actAs($user)->get('/products?search=Cari');
+        $response->assertOk();
+
+        $nextPageUrl = $response->viewData('page')['props']['products']['next_page_url'];
+
+        $this->assertNotNull($nextPageUrl);
+        $this->assertStringContainsString('search=Cari', $nextPageUrl);
+    }
+
+    public function test_search_does_not_leak_other_business_products(): void
+    {
+        [$businessA, $userA] = $this->ownerWithBusiness();
+        [$businessB] = $this->ownerWithBusiness();
+
+        $unitA = Unit::query()->where('business_id', $businessA->id)->firstOrFail();
+        $unitB = Unit::query()->where('business_id', $businessB->id)->firstOrFail();
+
+        $this->createProduct($businessA, $unitA, 'SKU-SAME', 'Produk A');
+        $this->createProduct($businessB, $unitB, 'SKU-SAME', 'Produk B');
+
+        $response = $this->actAs($userA)->get('/products?search=Produk');
+        $response->assertOk();
+
+        $names = array_column($response->viewData('page')['props']['products']['data'], 'name');
+
+        $this->assertSame(['Produk A'], $names);
+    }
+
+    private function createProduct(
+        Business $business,
+        Unit $unit,
+        string $sku,
+        string $name,
+        ?string $categoryId = null,
+    ): Product {
+        return Product::query()->create([
+            'id' => (string) Str::orderedUuid(),
+            'business_id' => $business->id,
+            'category_id' => $categoryId,
+            'base_unit_id' => $unit->id,
+            'sku' => $sku,
+            'name' => $name,
+            'is_active' => true,
+        ]);
+    }
+
     public function test_user_without_products_view_cannot_list_products(): void
     {
         [$business, $user] = $this->userWithoutProductPermissions();
@@ -464,15 +768,24 @@ class ProductHttpTest extends TestCase
 
     private function grantProductPermissions(Role $role): void
     {
-        $codes = [
+        $this->grantPermissions($role, [
             'products.view',
             'products.create',
             'products.update',
             'products.delete',
             'categories.manage',
             'units.manage',
-        ];
+        ]);
+    }
 
+    /**
+     * Memberi role hanya permission yang disebut, agar skenario "login tanpa
+     * permission" tidak ikut memperoleh hak akses lain.
+     *
+     * @param  array<int, string>  $codes
+     */
+    private function grantPermissions(Role $role, array $codes): void
+    {
         foreach ($codes as $code) {
             $permission = Permission::query()->firstOrCreate(
                 ['code' => $code],
@@ -490,5 +803,30 @@ class ProductHttpTest extends TestCase
                 'created_at' => now(),
             ]);
         }
+    }
+
+    /**
+     * User dalam satu business dengan permission terbatas pada $codes.
+     *
+     * @param  array<int, string>  $codes
+     * @return array{0: Business, 1: User}
+     */
+    private function userWithOnly(array $codes): array
+    {
+        $business = $this->business();
+
+        $role = Role::query()->create([
+            'id' => (string) Str::orderedUuid(),
+            'business_id' => $business->id,
+            'name' => 'Terbatas '.Str::upper(Str::random(4)),
+            'is_system_role' => false,
+        ]);
+
+        $this->grantPermissions($role, $codes);
+
+        $user = $this->user($business);
+        $this->attachRole($user, $role);
+
+        return [$business, $user];
     }
 }
