@@ -1,0 +1,104 @@
+{
+  "base": "http://127.0.0.1:8081",
+  "results": [
+    {
+      "step": "GET /login",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "step": "login redirect ke /users",
+      "ok": true,
+      "note": "http://127.0.0.1:8081/users"
+    },
+    {
+      "step": "GET /products",
+      "ok": true,
+      "note": "http://127.0.0.1:8081/products"
+    },
+    {
+      "step": "heading Produk tampil",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "step": "produk tersimpan",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "step": "SKU duplikat ditolak tanpa 500",
+      "ok": true,
+      "note": "302"
+    },
+    {
+      "step": "SKU duplikat tidak menambah baris ganda",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "step": "pesan error tampil di field sku",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "step": "nilai form dipertahankan",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "step": "perubahan tersimpan",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "step": "satuan kemasan ditambahkan",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "step": "faktor pecahan ditolak",
+      "ok": true,
+      "note": "err=False absent=True"
+    },
+    {
+      "step": "GET /categories",
+      "ok": true,
+      "note": "http://127.0.0.1:8081/categories"
+    },
+    {
+      "step": "kategori dibuat",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "step": "GET /units",
+      "ok": true,
+      "note": "http://127.0.0.1:8081/units"
+    },
+    {
+      "step": "satuan dibuat",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "step": "produk terhapus",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "step": "logout kembali ke login",
+      "ok": true,
+      "note": "http://127.0.0.1:8081/login"
+    },
+    {
+      "step": "akses /products setelah logout ditolak",
+      "ok": true,
+      "note": "http://127.0.0.1:8081/login"
+    }
+  ],
+  "console_errors": [],
+  "page_errors": [],
+  "passed": 19,
+  "failed": 0
+}
