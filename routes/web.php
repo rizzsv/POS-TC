@@ -37,7 +37,9 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
 
-    Route::delete('/products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
+    Route::delete('/products/{product}', [ProductController::class, 'destroy'])
+        ->middleware('permission:products.delete')
+        ->name('products.destroy');
 
     Route::post('/products/{product}/units', [ProductController::class, 'storeUnit'])
         ->name('products.units.store');
@@ -46,6 +48,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('products.units.price');
 
     Route::delete('/products/{product}/units/{productUnit}', [ProductController::class, 'destroyUnit'])
+        ->middleware('permission:products.update')
         ->name('products.units.destroy');
 
     Route::get('/categories', [CategoryController::class, 'index'])
@@ -56,7 +59,9 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::put('/categories/{category}', [CategoryController::class, 'update'])->name('categories.update');
 
-    Route::delete('/categories/{category}', [CategoryController::class, 'destroy'])->name('categories.destroy');
+    Route::delete('/categories/{category}', [CategoryController::class, 'destroy'])
+        ->middleware('permission:categories.manage')
+        ->name('categories.destroy');
 
     Route::get('/units', [UnitController::class, 'index'])
         ->middleware('permission:units.manage')
@@ -66,5 +71,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::put('/units/{unit}', [UnitController::class, 'update'])->name('units.update');
 
-    Route::delete('/units/{unit}', [UnitController::class, 'destroy'])->name('units.destroy');
+    Route::delete('/units/{unit}', [UnitController::class, 'destroy'])
+        ->middleware('permission:units.manage')
+        ->name('units.destroy');
 });
