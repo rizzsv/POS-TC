@@ -62,6 +62,16 @@
       "note": "err=False absent=True"
     },
     {
+      "step": "pencarian menampilkan produk yang cocok",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "step": "pencarian tanpa hasil menampilkan daftar kosong",
+      "ok": true,
+      "note": ""
+    },
+    {
       "step": "GET /categories",
       "ok": true,
       "note": "http://127.0.0.1:8081/categories"
@@ -99,6 +109,6 @@
   ],
   "console_errors": [],
   "page_errors": [],
-  "passed": 19,
+  "passed": 21,
   "failed": 0
 }

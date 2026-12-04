@@ -208,6 +208,30 @@ def main():
                 record("faktor pecahan ditolak", frac_err or frac_absent, f"err={frac_err} absent={frac_absent}")
                 shot(page, "B9-fraction-rejected")
 
+        # 6c. Pencarian dan filter kategori lewat UI
+        # Pencarian memakai Inertia GET; helper submit_and_wait khusus mutasi
+        # (POST/PUT/DELETE) tidak berlaku di sini.
+        page.goto(f"{BASE}/products", wait_until="networkidle")
+        page.fill("input[aria-label='Cari produk']", "E2E-SKU-001")
+        with page.expect_response(lambda r: "search=E2E-SKU-001" in r.url and r.status < 500, timeout=20000):
+            page.click("button:has-text('Cari')")
+        page.locator("tbody tr", has_text="E2E-SKU-001").first.wait_for(state="visible", timeout=15000)
+        record("pencarian menampilkan produk yang cocok", True)
+        shot(page, "B10-search-result")
+
+        page.fill("input[aria-label='Cari produk']", "TIDAK-ADA-SKU-INI")
+        with page.expect_response(lambda r: "search=TIDAK-ADA-SKU-INI" in r.url and r.status < 500, timeout=20000):
+            page.click("button:has-text('Cari')")
+        page.wait_for_function(
+            """() => ![...document.querySelectorAll('tbody tr')]
+                .some((tr) => tr.textContent.includes('E2E-SKU-001'))""",
+            timeout=15000,
+        )
+        record("pencarian tanpa hasil menampilkan daftar kosong", True)
+        shot(page, "B11-search-empty")
+
+        page.goto(f"{BASE}/products", wait_until="networkidle")
+
         # 7. Kategori
         page.goto(f"{BASE}/categories", wait_until="networkidle")
         record("GET /categories", page.url.endswith("/categories"), page.url)
