@@ -1,0 +1,10 @@
+{
+  "actual_routes": 24,
+  "openapi_paths": 24,
+  "postman_requests": 24,
+  "routes_without_openapi": [],
+  "routes_without_postman": [],
+  "openapi_not_in_routes": [],
+  "postman_not_in_routes": [],
+  "ok": true
+}

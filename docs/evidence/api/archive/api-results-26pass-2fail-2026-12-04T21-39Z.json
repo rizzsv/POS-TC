@@ -1,0 +1,170 @@
+[
+  {
+    "scenario": "GET /login",
+    "expected": "200 + cookie XSRF-TOKEN & tc-pos-session",
+    "actual": "cookies=['XSRF-TOKEN', 'tc-pos-session']",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Cookie session HttpOnly",
+    "expected": "True",
+    "actual": "True",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /products tanpa login",
+    "expected": "401 Unauthenticated.",
+    "actual": "401 {\"message\":\"Unauthenticated.\"}",
+    "status": "PASS"
+  },
+  {
+    "scenario": "POST /login password salah",
+    "expected": "422 Kredensial yang diberikan tidak cocok.",
+    "actual": "422 {\"message\":\"Kredensial yang diberikan tidak cocok.\",\"errors\":{\"email\":[\"Kredensial yang di",
+    "status": "PASS"
+  },
+  {
+    "scenario": "POST /login tanpa header CSRF (dalam browser)",
+    "expected": "419 CSRF token mismatch.",
+    "actual": "422 {\"message\":\"Kredensial yang diberikan tidak cocok.\",\"errors\":{\"email\":",
+    "status": "FAIL"
+  },
+  {
+    "scenario": "Login rate limit (5 gagal / 60s)",
+    "expected": "422 pesan 'Terlalu banyak percobaan masuk'",
+    "actual": "attempts=[422, 422, 422, 422, 422] sixth=422 {\"message\":\"Terlalu banyak percobaan masuk. Coba lagi dalam 58 detik.\",\"errors\":",
+    "status": "PASS"
+  },
+  {
+    "scenario": "POST /login valid",
+    "expected": "redirect 302 (opaqueredirect di fetch)",
+    "actual": "status=0 type=opaqueredirect",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Session aktif setelah login",
+    "expected": "200 pada /users",
+    "actual": "200",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Versi Inertia terdeteksi dari halaman",
+    "expected": "non-null",
+    "actual": "6d55106f1133d422123c5a57c5077861",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /products (X-Inertia)",
+    "expected": "200 component=products/Index",
+    "actual": "200 component=products/Index",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /products pagination",
+    "expected": "per_page=20",
+    "actual": "20",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /products (HTML)",
+    "expected": "200 text/html + data-page",
+    "actual": "200 data-page=True",
+    "status": "PASS"
+  },
+  {
+    "scenario": "POST /units (data uji)",
+    "expected": "redirect (302/opaqueredirect)",
+    "actual": "0 opaqueredirect",
+    "status": "PASS"
+  },
+  {
+    "scenario": "POST /categories (data uji)",
+    "expected": "redirect (302/opaqueredirect)",
+    "actual": "0 opaqueredirect",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Data uji terdaftar",
+    "expected": "unit & category ditemukan",
+    "actual": "unit=True category=True",
+    "status": "PASS"
+  },
+  {
+    "scenario": "POST /products tanpa base_unit_id",
+    "expected": "422 errors.base_unit_id",
+    "actual": "422 {\"message\":\"The base unit id field is required.\",\"errors\":{\"base_unit_id\":[\"The base unit id field is required.\"]}}",
+    "status": "PASS"
+  },
+  {
+    "scenario": "POST /products (data uji)",
+    "expected": "redirect (302/opaqueredirect)",
+    "actual": "0 opaqueredirect",
+    "status": "PASS"
+  },
+  {
+    "scenario": "POST /products SKU duplikat",
+    "expected": "422 errors.sku",
+    "actual": "422 {\"message\":\"SKU \\\"DOC-662ebf27\\\" sudah dipakai produk lain pada business ini.\",\"errors\":{\"sku\":[\"SKU \\\"DOC-662ebf27\\\" sudah dipakai produk l",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /products?search=",
+    "expected": "produk uji ditemukan",
+    "actual": "jumlah=1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "PUT /products/{id}",
+    "expected": "redirect",
+    "actual": "0 opaqueredirect",
+    "status": "PASS"
+  },
+  {
+    "scenario": "POST /products/{id}/units",
+    "expected": "redirect",
+    "actual": "422 basic",
+    "status": "FAIL"
+  },
+  {
+    "scenario": "POST /products/{id}/units duplikat",
+    "expected": "422 conversion_factor",
+    "actual": "422 {\"message\":\"Satuan tersebut sudah terdaftar pada produk ini.\",\"errors\":{\"conversion_factor\":[\"Satuan tersebut sudah terd",
+    "status": "PASS"
+  },
+  {
+    "scenario": "DELETE /products/{id} (bersihkan data uji)",
+    "expected": "redirect",
+    "actual": "0 opaqueredirect",
+    "status": "PASS"
+  },
+  {
+    "scenario": "PUT /users/{uuid-asing}/access",
+    "expected": "404 BUSINESS_SCOPE_DENIED",
+    "actual": "404 {\"message\":\"Objek tidak ditemukan pada business Anda.\",\"code\":\"BUSINESS_SCOPE_DENIED\"}",
+    "status": "PASS"
+  },
+  {
+    "scenario": "PUT /users/{self} nonaktifkan Owner terakhir",
+    "expected": "422 LAST_OWNER_PROTECTED",
+    "actual": "422 {\"message\":\"Tidak dapat melakukan aksi ini: business harus memiliki minimal satu Owner aktif.\",\"code\":\"LAST_OWNER_PROTECTED\"}",
+    "status": "PASS"
+  },
+  {
+    "scenario": "PUT /products/{uuid-asing}",
+    "expected": "404",
+    "actual": "404 {\n    \"message\": \"No query results for model [App\\\\Models\\\\Product] 00000000-000",
+    "status": "PASS"
+  },
+  {
+    "scenario": "POST /logout",
+    "expected": "redirect ke /login",
+    "actual": "0 opaqueredirect",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /products setelah logout",
+    "expected": "401",
+    "actual": "401",
+    "status": "PASS"
+  }
+]

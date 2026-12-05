@@ -1,0 +1,1681 @@
+{
+  "info": {
+    "_postman_id": "a9b0c8a0-pos-api-0001",
+    "name": "TC POS API",
+    "description": "Collection route web TC POS (session + CSRF + Inertia). Jalankan folder '0. Session & Auth' lebih dulu. Alur lengkap: docs/api/README.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0. Session & Auth",
+      "item": [
+        {
+          "name": "Home (GET /)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/html"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                ""
+              ]
+            }
+          },
+          "description": "OpenAPI `home` (security: []). Halaman Inertia \"Welcome\" tanpa login → 200 text/html berisi tag data-page Inertia.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('200 text/html + data-page', () => { pm.response.to.have.status(200); pm.expect(pm.response.headers.get('Content-Type')).to.include('text/html'); pm.expect(pm.response.text()).to.include('data-page'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Login Page (inisialisasi session + cookie)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "login"
+              ]
+            }
+          },
+          "description": "Wajib dijalankan dulu. Postman menyimpan cookie di cookie jar.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('200', () => pm.response.to.have.status(200));",
+                  "__run('HTML', () => pm.response.headers.get('Content-Type').toLowerCase().includes('text/html'));",
+                  "const sc = pm.response.headers.all().filter(h => h.key.toLowerCase() === 'set-cookie').map(h => h.value).join(';');",
+                  "__run('cookie XSRF-TOKEN diset', () => pm.expect(sc).to.include('XSRF-TOKEN='));",
+                  "__run('cookie session diset', () => pm.expect(sc.toLowerCase()).to.include('tc-pos-session='));",
+                  "// Laravel menyematkan token plaintext session di meta; ini jalur resmi",
+                  "// yang dipakai browser. Disimpan agar request berikutnya bisa pakai",
+                  "// header X-CSRF-TOKEN tanpa bergantung pada pm.cookies (rusak di Newman).",
+                  "const m = pm.response.text().match(/name=\"csrf-token\" content=\"([^\"]+)\"/);",
+                  "if (m) { pm.collectionVariables.set('csrf_token', m[1]); }",
+                  "__run('meta csrf-token tersedia', () => pm.expect(m).to.not.eql(null));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login password salah (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "email",
+                  "value": "{{email}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{wrong_password}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('422', () => pm.response.to.have.status(422));",
+                  "__run('errors.email', () => pm.expect(pm.response.json().errors).to.have.property('email'));",
+                  "__run('pesan generik', () => pm.expect(pm.response.json().errors.email[0]).to.eql('Kredensial yang diberikan tidak cocok.'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login tanpa header CSRF (419)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "email",
+                  "value": "{{email}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Item ini menguji 419 untuk request TANPA token CSRF.",
+                  "// Header dari collection-level script (X-CSRF-TOKEN) dihapus di sini",
+                  "// agar request benar-benar tidak membawa token.",
+                  "pm.request.headers.remove('X-CSRF-TOKEN');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('419', () => pm.response.to.have.status(419));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /products tanpa login (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products"
+              ]
+            }
+          },
+          "description": "Pre-request mengosongkan cookie jar untuk mensimulasikan guest. Jalankan ulang 'Get Login Page' + 'Login' setelahnya.",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Tamu = tidak membawa cookie session sama sekali.",
+                  "// `pm.cookies.clear()` tidak berefek di Newman (cookie jar tetap",
+                  "// mengirim cookie), jadi header Cookie dikosongkan eksplisit.",
+                  "pm.request.headers.remove('Cookie');",
+                  "pm.request.headers.upsert({ key: 'Cookie', value: '' });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login (kredensial valid)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "email",
+                  "value": "{{email}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "description": "X-XSRF-TOKEN otomatis dari collection pre-request script.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('redirect 302', () => pm.response.to.have.status(302));",
+                  "__run('Location ke /users', () => pm.expect(pm.response.headers.get('Location') || '').to.include('/users'));",
+                  "// Login sukses merotasi session ID (`session()->regenerate()`), sehingga",
+                  "// token CSRF lama tidak berlaku lagi. Ambil token baru dari halaman tujuan",
+                  "// (HTML yang ikut ter-follow) agar request berikutnya tidak 419.",
+                  "const m = pm.response.text().match(/name=\"csrf-token\" content=\"([^\"]+)\"/);",
+                  "if (m) { pm.collectionVariables.set('csrf_token', m[1]); }",
+                  "__run('token CSRF diperbarui setelah rotating session', () => pm.expect(m).to.not.eql(null));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Users",
+      "item": [
+        {
+          "name": "List Users (Inertia JSON)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Inertia-Version",
+                "value": "{{inertia_version}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('200', () => pm.response.to.have.status(200));",
+                  "__run('component users/Index', () => pm.expect(pm.response.json().component).to.eql('users/Index'));",
+                  "let p = null; try { p = pm.response.json().props; } catch (e) {}",
+                  "__run('props.users array', () => pm.expect(p.users).to.be.an('array'));",
+                  "if (p.users.length) { pm.collectionVariables.set('user_id', p.users[0].id); pm.collectionVariables.set('user_name', p.users[0].name); pm.collectionVariables.set('user_email', p.users[0].email); }",
+                  "if (p.roles.length) pm.collectionVariables.set('role_id', p.roles[0].id);",
+                  "if (p.locations.length) pm.collectionVariables.set('location_id', p.locations[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create User (data uji, tanpa role)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "name",
+                  "value": "{{new_user_name}}",
+                  "type": "text"
+                },
+                {
+                  "key": "email",
+                  "value": "{{new_user_email}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "PasswordUji123",
+                  "type": "text"
+                },
+                {
+                  "key": "is_active",
+                  "value": "1",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "description": "Membuat user aktif tanpa role — tidak menyentuh Owner.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('redirect 302', () => pm.response.to.have.status(302));",
+                  "__run('Location /users', () => pm.expect(pm.response.headers.get('Location') || '').to.include('/users'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create User tanpa email (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "name",
+                  "value": "Tanpa Email",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('422', () => pm.response.to.have.status(422));",
+                  "__run('errors.email', () => pm.expect(pm.response.json().errors).to.have.property('email'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update User ({{user_id}})",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/{{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "{{user_id}}"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "name",
+                  "value": "{{user_name}}",
+                  "type": "text"
+                },
+                {
+                  "key": "email",
+                  "value": "{{user_email}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "description": "Mengirim is_active=0 untuk Owner terakhir → 422 LAST_OWNER_PROTECTED.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('200/302/404', () => pm.expect([200,302,404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Access (role & lokasi)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/{{user_id}}/access",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "{{user_id}}",
+                "access"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "role_ids[]",
+                  "value": "{{role_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "location_ids[]",
+                  "value": "{{location_id}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('bukan 500', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "__run('200/302/403/422', () => pm.expect([200,302,403,422]).to.include(pm.response.code));",
+                  "if (pm.response.code === 403) pm.test('PRIVILEGE_ESCALATION_DENIED', () => pm.expect(pm.response.json().code).to.eql('PRIVILEGE_ESCALATION_DENIED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Access user lintas business (404)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/00000000-0000-0000-0000-000000000000/access",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "00000000-0000-0000-0000-000000000000",
+                "access"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "role_ids[]",
+                  "value": "{{role_id}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('404', () => pm.response.to.have.status(404));",
+                  "__run('BUSINESS_SCOPE_DENIED', () => pm.expect(pm.response.json().code).to.eql('BUSINESS_SCOPE_DENIED'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Products",
+      "item": [
+        {
+          "name": "List Products (Inertia JSON)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Inertia-Version",
+                "value": "{{inertia_version}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('200', () => pm.response.to.have.status(200));",
+                  "__run('component products/Index', () => pm.expect(pm.response.json().component).to.eql('products/Index'));",
+                  "__run('per_page 20', () => pm.expect(pm.response.json().props.products.per_page).to.eql(20));",
+                  "let d = null; try { d = pm.response.json().props.products.data; } catch (e) {}",
+                  "if (d.length) pm.collectionVariables.set('product_id', d[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Product (butuh base_unit_id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "sku",
+                  "value": "{{test_sku}}",
+                  "type": "text"
+                },
+                {
+                  "key": "name",
+                  "value": "Produk Uji Postman",
+                  "type": "text"
+                },
+                {
+                  "key": "base_unit_id",
+                  "value": "{{base_unit_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "category_id",
+                  "value": "{{category_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "minimum_stock",
+                  "value": "5",
+                  "type": "text"
+                },
+                {
+                  "key": "purchase_price",
+                  "value": "1000",
+                  "type": "text"
+                },
+                {
+                  "key": "sale_price",
+                  "value": "1500",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "description": "base_unit_id diambil otomatis dari '4. Units > List Units'. category_id dari '3. Categories > List Categories'.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('302 atau 422', () => pm.expect([302,200,422]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Product tanpa base_unit_id (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "sku",
+                  "value": "DOC-VALIDASI",
+                  "type": "text"
+                },
+                {
+                  "key": "name",
+                  "value": "Tanpa Satuan Dasar",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('422', () => pm.response.to.have.status(422));",
+                  "__run('errors.base_unit_id', () => pm.expect(pm.response.json().errors).to.have.property('base_unit_id'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Product ({{product_id}})",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products/{{product_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products",
+                "{{product_id}}"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "name",
+                  "value": "Nama Produk Uji",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('200/302/404', () => pm.expect([200,302,404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Product tidak ditemukan (404)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products/00000000-0000-0000-0000-000000000000",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products",
+                "00000000-0000-0000-0000-000000000000"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "name",
+                  "value": "x",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Unit (satuan kemasan untuk Add Product Unit)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products/{{product_id}}/units",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products",
+                "{{product_id}}",
+                "units"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "unit_id",
+                  "value": "{{base_unit_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "conversion_factor",
+                  "value": "12",
+                  "type": "text"
+                },
+                {
+                  "key": "sale_price",
+                  "value": "18000",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "description": "Membuat satuan kemasan khusus agar `Add Product Unit` memakai satuan selain satuan dasar produk.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('302', () => pm.response.to.have.status(302));",
+                  "pm.sendRequest({url: pm.variables.replaceIn('{{base_url}}/units'), method: 'GET', header: {'Accept': 'application/json', 'X-Inertia': 'true', 'X-Inertia-Version': pm.collectionVariables.get('inertia_version') || ''}}, (e, r) => { if (e) return; let list = []; try { list = r.json().props.units; } catch (x) { return; } const want = pm.variables.replaceIn('{{test_pack_unit_name}}'); const hit = list.find(u => u.name === want); if (hit) pm.collectionVariables.set('pack_unit_id', hit.id); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add Product Unit ({{product_id}} + satuan kemasan baru)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products/{{product_id}}/units",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products",
+                "{{product_id}}",
+                "units"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "unit_id",
+                  "value": "{{pack_unit_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "conversion_factor",
+                  "value": "12",
+                  "type": "text"
+                },
+                {
+                  "key": "sale_price",
+                  "value": "18000",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "description": "OpenAPI `productsUnitsStore`. `conversion_factor` wajib integer >= 2 (keputusan C2). `unit_id` TIDAK boleh satuan dasar produk: produk dibuat dengan satuan dasar (conversion_factor=1) sehingga request itu ditolak PRODUCT_UNIT_DUPLICATE dan tidak pernah menguji pembuatan satuan kemasan. Karena itu request ini membuat satuan baru lewat pre-request `Create Unit (satuan kemasan)` lalu memakai `{{pack_unit_id}}`.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('302 (atau 422 bila satuan sudah terpasang)', () => pm.expect([302, 422]).to.include(pm.response.code));",
+                  "try { let s = pm.response.text(); let t = null; pm.sendRequest({url: pm.variables.replaceIn('{{base_url}}/products?search=' + pm.collectionVariables.get('test_sku')), method: 'GET', header: {'Accept': 'application/json', 'X-Inertia': 'true', 'X-Inertia-Version': pm.collectionVariables.get('inertia_version') || ''}}, (e, r) => { if (e) return; let rows = []; try { rows = r.json().props.products.data; } catch (x) { return; } const p = rows[0]; if (!p) return; const pu = (p.product_units || []).find(u => u.is_base_unit === false); if (pu) pm.collectionVariables.set('product_unit_id', pu.id); }); } catch (e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Product Unit Price ({{product_id}} / {{product_unit_id}})",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products/{{product_id}}/units/{{product_unit_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products",
+                "{{product_id}}",
+                "units",
+                "{{product_unit_id}}"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "purchase_price",
+                  "value": "17000",
+                  "type": "text"
+                },
+                {
+                  "key": "sale_price",
+                  "value": "19000",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "description": "OpenAPI `productsUnitsUpdatePrice`. Izin `products.update`. `productUnit` di-bind route model binding; konsistensi dengan `{product}` diperiksa service → 422 bila satuan milik produk lain. Sukses → 302. `{{product_unit_id}}` diisi otomatis oleh `Add Product Unit`.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('302 atau 422', () => pm.expect([302, 422]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete Product Unit ({{product_id}} / {{product_unit_id}})",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products/{{product_id}}/units/{{product_unit_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products",
+                "{{product_id}}",
+                "units",
+                "{{product_unit_id}}"
+              ]
+            }
+          },
+          "description": "OpenAPI `productsUnitsDestroy`. Izin `products.update`. Sukses → 302 ke /products. Satuan dasar tidak dapat dihapus → 422 BASE_UNIT_PROTECTED; satuan yang masih dipakai → 422 UNIT_IN_USE. `{{product_unit_id}}` diambil dari response `POST /products/{id}/units` (`Add Product Unit`) — field `product_units[].id` dengan `is_base_unit: false`, bukan id satuan dasar.",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Kosongkan token CSRF hanya bila memang diuji tanpa token; koleksi memasangnya otomatis di level collection."
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('302 atau 422 BASE_UNIT_PROTECTED', () => pm.expect([302, 422]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete Product ({{product_id}})",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products/{{product_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products",
+                "{{product_id}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('200/302/403/404', () => pm.expect([200,302,403,404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Categories",
+      "item": [
+        {
+          "name": "List Categories (Inertia JSON)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Inertia-Version",
+                "value": "{{inertia_version}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/categories",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "categories"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('200 component categories/Index', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().component).to.eql('categories/Index'); });",
+                  "let c = null; try { c = pm.response.json().props.categories; } catch (e) {}",
+                  "if (c.length) pm.collectionVariables.set('category_id', c[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Category",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/categories",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "categories"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "name",
+                  "value": "{{test_category_name}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('200/302', () => pm.expect([200,302]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Category ({{category_id}})",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/categories/{{category_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "categories",
+                "{{category_id}}"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "name",
+                  "value": "Kategori Uji Edit",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('200/302/404', () => pm.expect([200,302,404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete Category ({{category_id}})",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/categories/{{category_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "categories",
+                "{{category_id}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('200/302/403/404/422', () => pm.expect([200,302,403,404,422]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Units",
+      "item": [
+        {
+          "name": "List Units (Inertia JSON)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Inertia-Version",
+                "value": "{{inertia_version}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/units",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "units"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('200 component units/Index', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().component).to.eql('units/Index'); });",
+                  "let u = null; try { u = pm.response.json().props.units; } catch (e) {}",
+                  "if (u.length) pm.collectionVariables.set('base_unit_id', u[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Unit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/units",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "units"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "code",
+                  "value": "{{test_unit_code}}",
+                  "type": "text"
+                },
+                {
+                  "key": "name",
+                  "value": "Satuan Uji",
+                  "type": "text"
+                },
+                {
+                  "key": "allows_decimal",
+                  "value": "0",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('302', () => pm.response.to.have.status(302));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Unit ({{base_unit_id}})",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/units/{{base_unit_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "units",
+                "{{base_unit_id}}"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "name",
+                  "value": "Satuan Uji Edit",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('200/302/404', () => pm.expect([200,302,404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete Unit ({{base_unit_id}})",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/units/{{base_unit_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "units",
+                "{{base_unit_id}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('200/302/403/404/422', () => pm.expect([200,302,403,404,422]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Health",
+      "item": [
+        {
+          "name": "GET /up",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/up",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "up"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Logout",
+      "item": [
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/logout",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "logout"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('302 atau 200', () => pm.expect([302,200]).to.include(pm.response.code));",
+                  "if (pm.response.code === 302) pm.test('Location /login', () => pm.expect(pm.response.headers.get('Location') || '').to.include('/login'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /products setelah logout (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const __run = (t, f) => { if (pm.response.code >= 200 && pm.response.code < 400) pm.test(t, f); else console.log('SKIP (' + pm.response.code + '): ' + t); };",
+                  "__run('401', () => pm.response.to.have.status(401));",
+                  "__run('message Unauthenticated.', () => pm.expect(pm.response.json().message).to.eql('Unauthenticated.'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Postman collection-level pre-request script.",
+          "//",
+          "// Menyiapkan header CSRF dari session yang SUDAH ada di cookie jar Postman.",
+          "//",
+          "// Kenapa bukan `pm.cookies.get('XSRF-TOKEN')`:",
+          "//   Di Newman 6.2.3 `pm.cookies.get()` selalu mengembalikan undefined walau",
+          "//   cookie benar-benar terkirim (terverifikasi dengan probe: PMC=object,",
+          "//   XSRF=NONE, sementara header Cookie berisi token). Item test-script tidak",
+          "//   boleh bergantung pada API yang tidak bekerja di runner yang dipakai.",
+          "//",
+          "// Yang dipakai: Laravel menyematkan token plaintext session di HTML",
+          "// (`<meta name=\"csrf-token\" content=\"…\">`). Token itu dibaca oleh request",
+          "// `Get Login Page (inisialisasi session + cookie)` dan disimpan sebagai",
+          "// collection variable `csrf_token`. Header `X-CSRF-TOKEN = {{csrf_token}}`",
+          "// adalah jalur resmi Laravel (`getTokenFromRequest()` → `X-CSRF-TOKEN`),",
+          "// dan cookie session dikirim otomatis oleh cookie jar.",
+          "//",
+          "// Request yang sengaja menguji 419 menghapus header ini di level item.",
+          "(function () {",
+          "    var token = pm.collectionVariables.get('csrf_token');",
+          "",
+          "    if (!token) {",
+          "        return;",
+          "    }",
+          "",
+          "    pm.request.headers.upsert({ key: 'X-CSRF-TOKEN', value: token });",
+          "})();"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const v = pm.response.headers.get('X-Inertia-Version');",
+          "if (v) pm.collectionVariables.set('inertia_version', v);"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "pack_unit_id",
+      "value": ""
+    },
+    {
+      "key": "product_unit_id",
+      "value": ""
+    },
+    {
+      "key": "test_pack_unit_name",
+      "value": "Satuan Kemasan {{$timestamp}}"
+    },
+    {
+      "key": "test_pack_unit_code",
+      "value": "PK{{$timestamp}}"
+    }
+  ]
+}

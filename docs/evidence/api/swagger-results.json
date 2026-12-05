@@ -1,0 +1,32 @@
+[
+  {
+    "step": "Halaman /docs/api",
+    "ok": true,
+    "note": "status=200"
+  },
+  {
+    "step": "Tag OpenAPI ter-render",
+    "ok": true,
+    "note": "Authentication,Users,Products,Categories,Units,Health"
+  },
+  {
+    "step": "Operation ter-render",
+    "ok": true,
+    "note": "jumlah=24"
+  },
+  {
+    "step": "Swagger UI versi/title terlihat",
+    "ok": true,
+    "note": ""
+  },
+  {
+    "step": "Tanpa console error",
+    "ok": true,
+    "note": ""
+  },
+  {
+    "step": "Tanpa request gagal",
+    "ok": true,
+    "note": ""
+  }
+]
