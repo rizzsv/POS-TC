@@ -3,9 +3,24 @@
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Tests\Postgres\Concerns\TruncatesAppendOnlyTables;
 
 abstract class TestCase extends BaseTestCase
 {
+    use TruncatesAppendOnlyTables;
+
+    /**
+     * Tidak ada tabel yang dikecualikan dari truncation.
+     *
+     * `stock_movements` menolak `UPDATE` dan `DELETE` (FT-07 I1), tetapi tidak
+     * memblokir pembersihan database test: `DatabaseTruncation` menjalankan
+     * `DROP TABLE ... CASCADE` lalu membuat ulang skema dari migration, dan
+     * migration memasang kembali trigger append-only. Karena tabelnya dibuat
+     * ulang dari sumber yang sama, tidak ada exclusion yang diperlukan.
+     *
+     * Detail lengkap ada di migration `..._enforce_stock_movements_append_only`.
+     */
+
     /**
      * Isolasi environment test.
      *

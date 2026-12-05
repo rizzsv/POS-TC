@@ -111,10 +111,12 @@ class ProductController extends Controller
         /** @var User $actor */
         $actor = $request->user();
 
-        // FT-02 belum memiliki tabel transaksi. Daftar ini menjadi tempat
-        // pemeriksaan referensi saat FT-05/FT-10 tersedia.
+        // `stock_movements` adalah referensi transaksional pertama terhadap
+        // produk (FT-07). Produk yang sudah punya histori stok tidak dapat
+        // dihapus; koreksi dilakukan lewat mutasi baru, bukan menghapus jejak.
+        // Sumber referensi modul pembelian/penjualan ditambahkan pada FT-05/FT-10.
         try {
-            $this->products->delete($actor, $product, []);
+            $this->products->delete($actor, $product, ['stock_movements']);
         } catch (DomainException $e) {
             $this->fail($e);
         }
