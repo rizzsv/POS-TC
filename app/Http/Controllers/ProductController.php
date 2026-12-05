@@ -190,6 +190,13 @@ class ProductController extends Controller
      */
     private function fail(DomainException $e): never
     {
+        // Objek lintas business bukan kesalahan input: `DomainException::render()`
+        // harus menghasilkan 404 agar keberadaan objek tidak bocor. Menerjemahkannya
+        // menjadi ValidationException mengubahnya jadi 302 dengan pesan validasi.
+        if ($e->errorCode === 'BUSINESS_SCOPE_DENIED') {
+            throw $e;
+        }
+
         $field = match ($e->errorCode) {
             'SKU_DUPLICATE' => 'sku',
             'CONVERSION_FACTOR_INVALID', 'CONVERSION_FACTOR_NOT_INTEGER', 'PRODUCT_UNIT_DUPLICATE' => 'conversion_factor',

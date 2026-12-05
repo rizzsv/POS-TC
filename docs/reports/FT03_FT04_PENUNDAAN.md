@@ -94,7 +94,25 @@ pembulatan atau fluktuasi di master.
   per business, validasi tipe, soft delete.
 - FT-04: harga jual per satuan sudah ada dan teruji sejak FT-02
   (`tests/Postgres/ProductHttpTest.php:388`, `ProductBoundaryTest.php`).
+  Presisi, pembulatan, dan overflow ditutup di FT-04
+  (`tests/Postgres/ProductPriceHttpTest.php`).
 - Permission FT-03: empat permission `*.manage`, hanya role Owner.
+
+## Catatan pelaksanaan FT-04
+
+Branch `feature/FT-04-pricing` menutup tiga kekurangan nyata yang ditemukan
+saat audit ulang, bukan mengulang pekerjaan FT-02:
+
+| Kekurangan | Sebelum | Sesudah |
+| --- | --- | --- |
+| `123.45678` disimpan sebagai `123.4568` | pembulatan diam-diam | `422` pada field `sale_price` |
+| `1e30` / `99999999999999999.9` | `500` dari overflow PostgreSQL | `422` pada field `sale_price` |
+| `Business scope` pada `ProductController` | `302` dengan pesan validasi | `404` (keberadaan objek tidak bocor) |
+
+Endpoint `PUT /products/{product}/units/{productUnit}` sebelumnya hanya
+punya test kasus 403 tanpa test jalur sukses, sehingga dua bug di atas tidak
+tertangkap. `ProductPriceHttpTest` menambahkan 17 test yang menutup jalur
+sukses, presisi, overflow, negatif, NaN, dan scope.
 
 ## Keputusan yang masih diperlukan Owner
 
