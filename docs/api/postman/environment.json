@@ -1,0 +1,115 @@
+{
+  "id": "tc-pos-local-env",
+  "name": "TC POS — local (http://localhost:8081)",
+  "values": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8081",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "email",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "password",
+      "value": "",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "wrong_password",
+      "value": "salah-sekali",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "inertia_version",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "user_id",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "role_id",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "location_id",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "category_id",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "base_unit_id",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "product_id",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "test_sku",
+      "value": "DOC-{{$timestamp}}",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "test_category_name",
+      "value": "Kategori Uji {{$timestamp}}",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "test_unit_code",
+      "value": "U{{$timestamp}}",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "new_user_name",
+      "value": "User Uji",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "new_user_email",
+      "value": "user-uji-{{$timestamp}}@example.test",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "user_name",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "user_email",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    }
+  ],
+  "_postman_variable_scope": "environment"
+}

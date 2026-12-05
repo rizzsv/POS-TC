@@ -1,0 +1,1048 @@
+openapi: 3.0.3
+
+info:
+  title: TC POS API
+  version: 0.2.0
+  description: |
+    Dokumentasi route aktual aplikasi TC POS (Laravel 13 + Inertia.js).
+
+    **Bentuk komunikasi.** Aplikasi ini bukan REST API JSON murni. Semua
+    route didefinisikan di `routes/web.php` dengan grup middleware `web`,
+    sehingga memakai **autentikasi session (cookie) + proteksi CSRF**.
+    Tidak ada Bearer token, JWT, maupun Sanctum di aplikasi ini — tidak ada
+    satu pun route dengan prefix `/api`.
+
+    Tiga bentuk respons yang benar-benar terjadi:
+
+    1. **Halaman Inertia** — request GET biasa (browser) menghasilkan HTML
+       dengan template Blade `app` dan data halaman di `<script data-page>`.
+       Request GET yang sama dengan header `X-Inertia: true` menghasilkan
+       JSON `{component, props, url, version}` dengan status 200.
+    2. **Redirect** — aksi sukses (POST/PUT/DELETE, login, logout)
+       mengembalikan 302 beserta pesan flash `status` atau `errors`.
+    3. **JSON error** — validasi, otorisasi, dan exception dirender JSON
+       (`{"message": ..., "errors": ...}`) hanya bila request mengirim header
+       `Accept: application/json` (atau `X-Requested-With: XMLHttpRequest`).
+
+    Karena route memakai session, Postman/Newman **wajib** menyimpan cookie
+    (aktifkan "Automatically follow redirects" + cookie jar bawaan). Detail
+    alur login, CSRF, dan urutan eksekusi ada di `docs/api/README.md` dan
+    collection Postman.
+
+    **Status.** Dokumen ini diturunkan dari kode, `php artisan route:list`,
+    dan pengujian langsung ke `http://localhost:8081` (environment local).
+    Yang belum diuji per-endpoint ditandai eksplisit pada deskripsi route.
+
+servers:
+  - url: http://localhost:8081
+    description: Development (docker compose, nginx :8081)
+
+tags:
+  - name: Authentication
+    description: Halaman login, proses login, dan logout (session + CSRF).
+  - name: Users
+    description: >-
+      Manajemen pengguna dalam business aktif. Termasuk role, akses lokasi,
+      proteksi Owner terakhir, dan pencabutan session.
+  - name: Products
+    description: Master data produk beserta satuan produk (FT-02).
+  - name: Categories
+    description: Master data kategori produk (FT-02).
+  - name: Units
+    description: Master data satuan (FT-02).
+  - name: Health
+    description: Health check framework.
+
+security:
+  - sessionAuth: []
+
+paths:
+  /:
+    get:
+      operationId: home
+      tags: [Authentication]
+      summary: Halaman beranda (Inertia "Welcome")
+      security: []
+      responses:
+        '200':
+          description: Halaman Inertia "Welcome", dapat diakses tanpa login.
+          content:
+            text/html:
+              schema: { type: string }
+
+  /login:
+    get:
+      operationId: loginPage
+      tags: [Authentication]
+      summary: Halaman form login
+      description: |
+        Route `login` dengan middleware `guest`. Pengguna yang sudah login
+        diarahkan ke `/users` (302). Respons juga menyetel cookie
+        `XSRF-TOKEN` (nilai ter-encode URL) dan cookie session
+        `tc-pos-session` (HttpOnly).
+      security: []
+      responses:
+        '200':
+          description: Halaman Inertia "auth/Login".
+          content:
+            text/html:
+              schema: { type: string }
+        '302':
+          description: Sudah terautentikasi, dialihkan ke `/users`.
+          content:
+            text/html:
+              schema: { type: string }
+    post:
+      operationId: login
+      tags: [Authentication]
+      summary: Proses login
+      description: |
+        Membutuhkan header `X-XSRF-TOKEN` berisi nilai cookie `XSRF-TOKEN`
+        yang sudah di-decode (`url decode`) — perilaku bawaan Laravel
+        `ValidateCsrfToken`. Tanpa header: **419**.
+
+        Alur yang terbukti saat pengujian:
+
+        - Kredensial valid → **302** ke `/users` (atau URL intended),
+          session ID dirotasi (`regenerate`), `last_login_at` diperbarui.
+        - Kredensial salah / email tidak terdaftar / user nonaktif →
+          **422** dengan pesan identik
+          `"Kredensial yang diberikan tidak cocok."` pada field `email`
+          (tidak ada enumerasi akun).
+        - 5 kegagalan berturut-turut untuk kombinasi email+IP yang sama
+          mengaktifkan rate limit Redis (jendela 60 detik, kunci
+          `login:<email-lowercase>|<ip>`). Percobaan berikutnya →
+          **422** dengan pesan
+          `"Terlalu banyak percobaan masuk. Coba lagi dalam N detik."`.
+          Counter dihapus setelah login sukses.
+        - Respons HTML 302 lalu di-follow otomatis oleh Postman/curl; isi
+          akhirnya HTML halaman `/users` kecuali request mengirim
+          `Accept: application/json`.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/XsrfToken'
+        - $ref: '#/components/parameters/AcceptJson'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, maxLength: 190 }
+                password: { type: string }
+      responses:
+        '302':
+          description: Login berhasil, dialihkan ke `/users`.
+          headers:
+            Location:
+              schema: { type: string, example: 'http://localhost:8081/users' }
+          content:
+            text/html:
+              schema: { type: string }
+        '419':
+          description: CSRF token tidak ada atau tidak cocok (CSRF token mismatch.).
+          content:
+            text/html:
+              schema: { type: string }
+            application/json:
+              schema: { $ref: '#/components/schemas/ExceptionJson' }
+        '422':
+          description: Kredensial salah, akun nonaktif, atau rate limit tercapai.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+              examples:
+                wrongCredentials:
+                  value:
+                    message: Kredensial yang diberikan tidak cocok.
+                    errors:
+                      email: [Kredensial yang diberikan tidak cocok.]
+                rateLimited:
+                  value:
+                    message: Terlalu banyak percobaan masuk. Coba lagi dalam 60 detik.
+                    errors:
+                      email: [Terlalu banyak percobaan masuk. Coba lagi dalam 60 detik.]
+
+  /logout:
+    post:
+      operationId: logout
+      tags: [Authentication]
+      summary: Logout
+      description: |
+        Middleware `auth` + `active`. `Auth::logout()` lalu `session()->invalidate()`
+        dan `regenerateToken()` — session lama langsung tidak sah, request
+        berikutnya ke route terlindungi mendapat **401** (`Unauthenticated.`)
+        atau redirect ke `/login` untuk request non-JSON.
+      parameters:
+        - $ref: '#/components/parameters/XsrfToken'
+        - $ref: '#/components/parameters/AcceptJson'
+      responses:
+        '302':
+          description: Dialihkan ke `/login`.
+          headers:
+            Location:
+              schema: { type: string, example: 'http://localhost:8081/login' }
+          content:
+            text/html:
+              schema: { type: string }
+        '401':
+          description: Belum terautentikasi (header Accept application/json).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Unauthenticated' }
+        '419':
+          description: CSRF token tidak cocok.
+
+  /users:
+    get:
+      operationId: usersIndex
+      tags: [Users]
+      summary: Daftar pengguna dalam business aktif
+      description: |
+        Middleware `permission:users.view,users.create,users.update,users.manage_access`
+        — salah satu permission cukup (pemeriksaan `hasAnyPermission`).
+        Tanpa salah satu permission: **403** `Anda tidak memiliki izin untuk aksi ini.`.
+
+        Business scope diambil dari session (`actor->business_id`), bukan
+        input klien. Location scope: pengguna yang memiliki akses ke lokasi
+        aktor **atau** pengguna yang belum memiliki akses lokasi sama sekali.
+
+        Query string `search`/`category` tidak dipakai route ini. Pagination
+        tidak dipakai route ini (semua baris business dikembalikan).
+      parameters:
+        - $ref: '#/components/parameters/InertiaRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/InertiaPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: usersStore
+      tags: [Users]
+      summary: Buat pengguna baru
+      description: |
+        Middleware `auth,active`. Izin `users.create` diperiksa di
+        `StoreUserRequest::authorize()` → **403** bila tidak punya.
+        `role_ids`/`location_ids` hanya boleh diisi bila aktor punya
+        `users.manage_access`; mengirimnya tanpa izin itu menghasilkan
+        **403** `PRIVILEGE_ESCALATION_DENIED` dari `UserAccessService`.
+        Role/lokasi dari business lain atau yang tidak dimiliki aktor
+        juga memicu `PRIVILEGE_ESCALATION_DENIED`.
+        Sukses → **302** ke `/users` dengan flash `status`.
+      parameters:
+        - $ref: '#/components/parameters/XsrfToken'
+        - $ref: '#/components/parameters/AcceptJson'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name: { type: string, maxLength: 150 }
+                email: { type: string, format: email, maxLength: 190, description: unik di tabel users }
+                password: { type: string, minLength: 8 }
+                phone: { type: string, nullable: true, maxLength: 30 }
+                is_active: { type: boolean, default: true }
+                role_ids:
+                  type: array
+                  description: UUID role milik business aktor. Butuh users.manage_access.
+                  items: { type: string, format: uuid }
+                location_ids:
+                  type: array
+                  description: UUID lokasi milik business aktor, harus subset lokasi aktor.
+                  items: { type: string, format: uuid }
+      responses:
+        '302':
+          description: Pengguna dibuat, dialihkan ke `/users`.
+          content:
+            text/html:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: Validasi gagal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+
+  /users/{user}:
+    put:
+      operationId: usersUpdate
+      tags: [Users]
+      summary: Perbarui data pengguna
+      description: |
+        Izin `users.update` (`UpdateUserRequest::authorize()`). Objek wajib
+        berada dalam business aktor dan lolos `UserPolicy::update`; selain itu
+        **404** `BUSINESS_SCOPE_DENIED` (bukan 403, agar keberadaan objek
+        lintas business tidak bocor).
+
+        Menonaktifkan Owner terakhir aktif → **422**
+        `LAST_OWNER_PROTECTED`. Bila `is_active` atau `password` berubah,
+        session pengguna tersebut dicabut (`access_version` naik → session
+        lama ditolak di request berikutnya). Sukses → **302** ke `/users`.
+      parameters:
+        - $ref: '#/components/parameters/UserPath'
+        - $ref: '#/components/parameters/XsrfToken'
+        - $ref: '#/components/parameters/AcceptJson'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [name, email]
+              properties:
+                name: { type: string, maxLength: 150 }
+                email: { type: string, format: email, maxLength: 190 }
+                phone: { type: string, nullable: true, maxLength: 30 }
+                is_active: { type: boolean }
+                password: { type: string, nullable: true, minLength: 8 }
+      responses:
+        '302':
+          description: Pengguna diperbarui.
+          content:
+            text/html:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/ScopedNotFound'
+        '422':
+          description: Validasi gagal atau LAST_OWNER_PROTECTED.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+
+  /users/{user}/access:
+    put:
+      operationId: usersUpdateAccess
+      tags: [Users]
+      summary: Ubah role dan/atau akses lokasi pengguna
+      description: |
+        Izin `users.manage_access` (`UpdateUserAccessRequest::authorize()`).
+        `role_ids` dan `location_ids` bersifat opsional; field yang tidak
+        dikirim tidak diubah (`has()`).
+
+        Aturan yang ditegakkan `UserAccessService`:
+
+        - Role harus milik business aktor, dan aktor tidak boleh memberikan
+          role yang memuat permission di luar miliknya sendiri →
+          **403** `PRIVILEGE_ESCALATION_DENIED`.
+        - Lokasi harus subset lokasi yang dimiliki aktor →
+          **403** `PRIVILEGE_ESCALATION_DENIED`.
+        - Mencabut role Owner dari Owner aktif terakhir →
+          **422** `LAST_OWNER_PROTECTED`.
+        - Sukses → **302** ke `/users`; session target dicabut.
+      parameters:
+        - $ref: '#/components/parameters/UserPath'
+        - $ref: '#/components/parameters/XsrfToken'
+        - $ref: '#/components/parameters/AcceptJson'
+      requestBody:
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                role_ids:
+                  type: array
+                  items: { type: string, format: uuid }
+                location_ids:
+                  type: array
+                  items: { type: string, format: uuid }
+      responses:
+        '302':
+          description: Hak akses diperbarui.
+          content:
+            text/html:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/ScopedNotFound'
+        '422':
+          description: LAST_OWNER_PROTECTED atau validasi gagal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+
+  /products:
+    get:
+      operationId: productsIndex
+      tags: [Products]
+      summary: Daftar produk (Inertia, paginated)
+      description: |
+        Izin `products.view` (middleware) → **403** bila tidak ada.
+        `paginate(20)` dengan `withQueryString()`; bisnis scope dari session.
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Cari pada `name` atau `sku` (`ilike %search%`).
+          schema: { type: string }
+        - name: category
+          in: query
+          required: false
+          description: Filter `category_id` persis.
+          schema: { type: string, format: uuid }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+        - $ref: '#/components/parameters/InertiaRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/InertiaPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: productsStore
+      tags: [Products]
+      summary: Buat produk + satuan dasar
+      description: |
+        Izin `products.create` (`StoreProductRequest::authorize()`).
+        `base_unit_id` wajib milik business aktor; `category_id` bila diisi
+        juga wajib milik business aktor. SKU unik per business — duplikat
+        (termasuk balapan request) dipetakan ke **422** pada field `sku`
+        (SUDAH DIVERIFIKASI, respons: SKU "..." sudah dipakai produk lain pada business ini.).
+        Satuan dasar otomatis dibuat dengan `conversion_factor = 1`.
+        Sukses → **302** ke `/products`.
+      parameters:
+        - $ref: '#/components/parameters/XsrfToken'
+        - $ref: '#/components/parameters/AcceptJson'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [sku, name, base_unit_id]
+              properties:
+                sku: { type: string, maxLength: 80 }
+                name: { type: string, maxLength: 200 }
+                description: { type: string, nullable: true }
+                category_id: { type: string, format: uuid, nullable: true }
+                base_unit_id: { type: string, format: uuid }
+                minimum_stock: { type: number, minimum: 0, default: 0 }
+                is_active: { type: boolean, default: true }
+                purchase_price: { type: number, minimum: 0, default: 0 }
+                sale_price: { type: number, minimum: 0, default: 0 }
+      responses:
+        '302':
+          description: Produk dibuat.
+          content:
+            text/html:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: Validasi gagal (termasuk SKU duplikat dan base_unit_id di luar business).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+
+  /products/{product}:
+    put:
+      operationId: productsUpdate
+      tags: [Products]
+      summary: Perbarui produk
+      description: |
+        Izin `products.update`. Produk di luar business aktor → **404**
+        `BUSINESS_SCOPE_DENIED` (ditegakkan service). Satuan dasar tidak
+        dapat diubah lewat route ini. `purchase_price`/`sale_price` mengubah
+        harga pada baris satuan dasar.
+      parameters:
+        - $ref: '#/components/parameters/ProductPath'
+        - $ref: '#/components/parameters/XsrfToken'
+        - $ref: '#/components/parameters/AcceptJson'
+      requestBody:
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                sku: { type: string, maxLength: 80 }
+                name: { type: string, maxLength: 200 }
+                description: { type: string, nullable: true }
+                category_id: { type: string, format: uuid, nullable: true }
+                minimum_stock: { type: number, minimum: 0 }
+                is_active: { type: boolean }
+                purchase_price: { type: number, minimum: 0 }
+                sale_price: { type: number, minimum: 0 }
+      responses:
+        '302':
+          description: Produk diperbarui.
+          content:
+            text/html:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: >-
+            Product tidak ditemukan (route model binding) atau milik business
+            lain (BUSINESS_SCOPE_DENIED).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExceptionJson' }
+        '422':
+          description: Validasi gagal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+    delete:
+      operationId: productsDestroy
+      tags: [Products]
+      summary: Hapus produk
+      description: |
+        Izin `products.delete` (middleware) **dan** `products.update`
+        (diperiksa service). Penghapusan keras; FT-02 belum punya tabel
+        transaksi sehingga pemeriksaan referensi masih kosong
+        (lihat `docs/reports/FT02_PENUNDAAN_R4_R5_C7.md`).
+        Sukses → **302** ke `/products`.
+      parameters:
+        - $ref: '#/components/parameters/ProductPath'
+        - $ref: '#/components/parameters/XsrfToken'
+        - $ref: '#/components/parameters/AcceptJson'
+      responses:
+        '302':
+          description: Produk dihapus.
+          content:
+            text/html:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Produk tidak ditemukan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExceptionJson' }
+
+  /products/{product}/units:
+    post:
+      operationId: productsUnitsStore
+      tags: [Products]
+      summary: Tambah satuan kemasan pada produk
+      description: |
+        Izin `products.update`. `conversion_factor` wajib integer ≥ 2
+        (keputusan C2).
+
+        **Bug ditemukan (JANGAN diperbaiki di tugas dokumentasi).** `Controller::fail()` memanggil `ValidationException::withMessages(...)` dari `App\Http\Controllers` tanpa `use Illuminate\Validation\ValidationException`, sehingga kode yang dieksekusi adalah `App\Http\Controllers\ValidationException` yang tidak ada. Akibatnya seluruh domain error FT-02 yang seharusnya 422 menjadi **500 Class not found**. Terbukti pada `POST /products/{id}/units` duplikat. Lihat `docs/api/reports/verification-report.md`.
+        Duplikat satuan untuk produk yang sama: **seharusnya** 422 pada
+        `conversion_factor`, namun saat pengujian hasilnya 500 karena bug di atas.
+        Sukses → **302** ke `/products`.
+      parameters:
+        - $ref: '#/components/parameters/ProductPath'
+        - $ref: '#/components/parameters/XsrfToken'
+        - $ref: '#/components/parameters/AcceptJson'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [unit_id, conversion_factor]
+              properties:
+                unit_id: { type: string, format: uuid }
+                conversion_factor: { type: integer, minimum: 2 }
+                purchase_price: { type: number, minimum: 0, default: 0 }
+                sale_price: { type: number, minimum: 0, default: 0 }
+      responses:
+        '302':
+          description: Satuan ditambahkan.
+          content:
+            text/html:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Produk tidak ditemukan atau milik business lain.
+        '422':
+          description: Validasi gagal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+
+  /products/{product}/units/{productUnit}:
+    put:
+      operationId: productsUnitsUpdatePrice
+      tags: [Products]
+      summary: Ubah harga satuan produk
+      description: |
+        Izin `products.update`. `productUnit` di-bind lewat route model
+        binding; konsistensi dengan `{product}` diperiksa service.
+      parameters:
+        - $ref: '#/components/parameters/ProductPath'
+        - name: productUnit
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/XsrfToken'
+        - $ref: '#/components/parameters/AcceptJson'
+      requestBody:
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                purchase_price: { type: number, minimum: 0 }
+                sale_price: { type: number, minimum: 0 }
+      responses:
+        '302':
+          description: Harga diperbarui.
+          content:
+            text/html:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Produk atau satuan produk tidak ditemukan.
+        '422':
+          description: Validasi gagal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+    delete:
+      operationId: productsUnitsDestroy
+      tags: [Products]
+      summary: Hapus satuan dari produk
+      description: |
+        Izin `products.update` (middleware). Satuan dasar tidak dapat
+        dihapus → **422** `BASE_UNIT_PROTECTED`. Satuan yang masih dipakai
+        → **422** `UNIT_IN_USE`.
+      parameters:
+        - $ref: '#/components/parameters/ProductPath'
+        - name: productUnit
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/XsrfToken'
+        - $ref: '#/components/parameters/AcceptJson'
+      responses:
+        '302':
+          description: Satuan dihapus.
+          content:
+            text/html:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Produk atau satuan produk tidak ditemukan.
+        '422':
+          description: BASE_UNIT_PROTECTED atau UNIT_IN_USE.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+
+  /categories:
+    get:
+      operationId: categoriesIndex
+      tags: [Categories]
+      summary: Daftar kategori (Inertia)
+      description: Middleware `permission:categories.manage`.
+      parameters:
+        - $ref: '#/components/parameters/InertiaRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/InertiaPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: categoriesStore
+      tags: [Categories]
+      summary: Buat kategori
+      description: |
+        Izin `categories.manage`. Nama duplikat dalam business →
+        **422** pada field `name`. Sukses → **302** ke `/categories`.
+      parameters:
+        - $ref: '#/components/parameters/XsrfToken'
+        - $ref: '#/components/parameters/AcceptJson'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 120 }
+                description: { type: string, nullable: true }
+      responses:
+        '302':
+          description: Kategori dibuat.
+          content:
+            text/html:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: Validasi gagal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+
+  /categories/{category}:
+    put:
+      operationId: categoriesUpdate
+      tags: [Categories]
+      summary: Perbarui kategori
+      description: Izin `categories.manage`. Sukses → **302** ke `/categories`.
+      parameters:
+        - name: category
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/XsrfToken'
+        - $ref: '#/components/parameters/AcceptJson'
+      requestBody:
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 120 }
+                description: { type: string, nullable: true }
+      responses:
+        '302':
+          description: Kategori diperbarui.
+          content:
+            text/html:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Kategori tidak ditemukan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExceptionJson' }
+        '422':
+          description: Validasi gagal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+    delete:
+      operationId: categoriesDestroy
+      tags: [Categories]
+      summary: Hapus kategori
+      description: |
+        Middleware `permission:categories.manage` dan izin `categories.manage`
+        pada request. Kategori yang masih dipakai produk **seharusnya** 422,
+        namun jalur `fail()` rusak (lihat catatan 500 di
+        `/products/{product}/units`) sehingga perilaku aktualnya belum
+        terverifikasi.
+      parameters:
+        - name: category
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/XsrfToken'
+        - $ref: '#/components/parameters/AcceptJson'
+      responses:
+        '302':
+          description: Kategori dihapus.
+          content:
+            text/html:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Kategori tidak ditemukan.
+
+  /units:
+    get:
+      operationId: unitsIndex
+      tags: [Units]
+      summary: Daftar satuan (Inertia)
+      description: Middleware `permission:units.manage`.
+      parameters:
+        - $ref: '#/components/parameters/InertiaRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/InertiaPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: unitsStore
+      tags: [Units]
+      summary: Buat satuan
+      description: |
+        Izin `units.manage`. Kode duplikat dalam business **seharusnya** 422
+        pada `code`, namun jalur `fail()` rusak (lihat catatan 500 di
+        `/products/{product}/units`). Sukses → **302** ke `/units`.
+      parameters:
+        - $ref: '#/components/parameters/XsrfToken'
+        - $ref: '#/components/parameters/AcceptJson'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [code, name]
+              properties:
+                code: { type: string, maxLength: 30 }
+                name: { type: string, maxLength: 80 }
+                allows_decimal: { type: boolean }
+      responses:
+        '302':
+          description: Satuan dibuat.
+          content:
+            text/html:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: Validasi gagal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+
+  /units/{unit}:
+    put:
+      operationId: unitsUpdate
+      tags: [Units]
+      summary: Perbarui satuan
+      description: Izin `units.manage`. Sukses → **302** ke `/units`.
+      parameters:
+        - name: unit
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/XsrfToken'
+        - $ref: '#/components/parameters/AcceptJson'
+      requestBody:
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                code: { type: string, maxLength: 30 }
+                name: { type: string, maxLength: 80 }
+                allows_decimal: { type: boolean }
+      responses:
+        '302':
+          description: Satuan diperbarui.
+          content:
+            text/html:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Satuan tidak ditemukan.
+        '422':
+          description: Validasi gagal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+    delete:
+      operationId: unitsDestroy
+      tags: [Units]
+      summary: Hapus satuan
+      description: |
+        Middleware `permission:units.manage`. Satuan yang masih dipakai
+        produk **seharusnya** 422, namun jalur `fail()` rusak (lihat catatan
+        500 di `/products/{product}/units`).
+      parameters:
+        - name: unit
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/XsrfToken'
+        - $ref: '#/components/parameters/AcceptJson'
+      responses:
+        '302':
+          description: Satuan dihapus.
+          content:
+            text/html:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Satuan tidak ditemukan.
+
+  /up:
+    get:
+      operationId: healthCheck
+      tags: [Health]
+      summary: Health check framework
+      description: Route bawaan Laravel (Illuminate\Foundation\Http\HealthCheck), tanpa middleware.
+      security: []
+      responses:
+        '200':
+          description: Aplikasi merespons.
+          content:
+            text/html:
+              schema: { type: string }
+
+components:
+  securitySchemes:
+    sessionAuth:
+      type: apiKey
+      in: cookie
+      name: tc-pos-session
+      description: |
+        Session cookie Laravel (nama mengikuti `APP_NAME`, yaitu `tc-pos-session`),
+        HttpOnly. Diperoleh dari `GET /login`. CSRF token juga dikirim sebagai
+        cookie `XSRF-TOKEN` dan harus dikirim balik sebagai header
+        `X-XSRF-TOKEN` pada setiap request non-GET.
+
+  parameters:
+    XsrfToken:
+      name: X-XSRF-TOKEN
+      in: header
+      required: true
+      description: >-
+        Nilai cookie `XSRF-TOKEN` setelah `url decode`. Laravel
+        (`ValidateCsrfToken`) mendekode nilai header ini sebelum membandingkan.
+        Tanpa header ini request non-GET mendapat 419.
+      schema: { type: string }
+    AcceptJson:
+      name: Accept
+      in: header
+      required: false
+      description: >-
+        `application/json` membuat error (401/403/404/422/419) dirender JSON
+        alih-alih HTML/redirect.
+      schema: { type: string, example: application/json }
+    InertiaRequest:
+      name: X-Inertia
+      in: header
+      required: false
+      description: >-
+        `true` membuat request GET menghasilkan JSON halaman Inertia, bukan
+        HTML. Wajib disertai `X-Inertia-Version` yang benar; versi salah
+        menghasilkan **409** dengan header `X-Inertia-Location`.
+      schema: { type: string, enum: ['true'] }
+    UserPath:
+      name: user
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ProductPath:
+      name: product
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  schemas:
+    ValidationError:
+      type: object
+      required: [message, errors]
+      properties:
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+    Unauthenticated:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string, example: Unauthenticated. }
+    DomainError:
+      type: object
+      description: Dipakai DomainException::render() saat request meminta JSON.
+      required: [message, code]
+      properties:
+        message: { type: string }
+        code:
+          type: string
+          enum:
+            - LAST_OWNER_PROTECTED
+            - BUSINESS_SCOPE_DENIED
+            - LOCATION_SCOPE_DENIED
+            - PRIVILEGE_ESCALATION_DENIED
+    ExceptionJson:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    InertiaPage:
+      type: object
+      required: [component, props, url, version]
+      properties:
+        component: { type: string, example: products/Index }
+        props: { type: object }
+        url: { type: string }
+        version: { type: string }
+
+  responses:
+    InertiaPage:
+      description: |
+        GET tanpa `Accept: application/json` → HTML halaman Inertia.
+        GET dengan `X-Inertia: true` + `X-Inertia-Version` benar → JSON.
+      content:
+        text/html:
+          schema: { type: string }
+        application/json:
+          schema: { $ref: '#/components/schemas/InertiaPage' }
+    Unauthenticated:
+      description: Belum login. 401 JSON untuk Accept application/json, redirect `/login` untuk HTML.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Unauthenticated' }
+        text/html:
+          schema: { type: string }
+    Forbidden:
+      description: Tidak punya permission, atau PRIVILEGE_ESCALATION_DENIED / LOCATION_SCOPE_DENIED.
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/DomainError'
+              - type: object
+                properties:
+                  message: { type: string, example: Anda tidak memiliki izin untuk aksi ini. }
+        text/html:
+          schema: { type: string }
+    ScopedNotFound:
+      description: Objek tidak ada atau di luar business aktor.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/DomainError' }
