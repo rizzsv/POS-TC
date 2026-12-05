@@ -1,0 +1,92 @@
+[
+  {
+    "scenario": "Login Owner",
+    "expected": "redirect ke /users",
+    "actual": "users",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /suppliers",
+    "expected": "200 + form tambah terlihat",
+    "actual": "200 form=True",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /accounts",
+    "expected": "200 + form tambah terlihat",
+    "actual": "200 form=True",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /expense-categories",
+    "expected": "200 + form tambah terlihat",
+    "actual": "200 form=True",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /payment-methods",
+    "expected": "200 + form tambah terlihat",
+    "actual": "200 form=True",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Tambah pemasok lewat form",
+    "expected": "baris muncul di tabel",
+    "actual": "rows=1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Kode pemasok duplikat",
+    "expected": "pesan error 'sudah dipakai' tampil",
+    "actual": "messages=1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Tambah akun kas lewat form",
+    "expected": "baris muncul",
+    "actual": "rows=1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Tambah kategori biaya nonoperasional",
+    "expected": "baris muncul + label Nonoperasional",
+    "actual": "rows=1 nonop=True",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Tambah metode pembayaran",
+    "expected": "baris muncul + tipe QRIS manual",
+    "actual": "rows=1 qris=True",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Hapus Pemasok E2E 95292E",
+    "expected": "baris hilang dari daftar",
+    "actual": "rows=0",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Hapus Kas E2E 95292E",
+    "expected": "baris hilang dari daftar",
+    "actual": "rows=0",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Hapus Biaya E2E 95292E",
+    "expected": "baris hilang dari daftar",
+    "actual": "rows=0",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Hapus Metode E2E 95292E",
+    "expected": "baris hilang dari daftar",
+    "actual": "rows=0",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /suppliers tanpa login",
+    "expected": "redirect ke /login",
+    "actual": "login",
+    "status": "PASS"
+  }
+]

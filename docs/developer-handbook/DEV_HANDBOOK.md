@@ -140,6 +140,10 @@ Aturan berikut berlaku untuk **seluruh** fitur. Tidak diulang pada setiap kartu.
 10. **Pembatasan business dan location.** Setiap query operasional memfilter `business_id`, dan `location_id` sesuai `user_location_access`. Ditegakkan di backend pada setiap endpoint dan objek. (FR-SEC-002)
 11. **Audit trail.** Aksi sensitif menulis `audit_events` yang append-only dan tidak dapat diedit pengguna operasional. Audit tidak menyimpan password atau token. (FR-AUD-001, FR-AUD-002, FR-AUD-003)
 12. **Format error dan logging konsisten.** Kode error domain: `INSUFFICIENT_STOCK`, `CREDIT_LIMIT_EXCEEDED`, `PRICE_CHANGED`, `LOCATION_LOCKED`, `PERIOD_CLOSED`, `IDEMPOTENCY_CONFLICT`. Status HTTP: 401 sesi tidak sah, 403 akses ditolak, 409 konflik state atau stok, 422 input bisnis tidak valid. Log memuat request ID dan durasi tanpa data sensitif. (FR-OPS-004)
+13. **Payment adalah Financial Recording, bukan sistem terpisah.** `payments` merekam uang yang diterima atau dibayar dan terhubung ke transaksi sumber lewat `payment_allocations`. Tidak ada basis data, saldo, atau ledger pembayaran terpisah, dan tidak ada payment gateway, webhook, callback, maupun penyedia pembayaran eksternal. (FR-PAY-010)
+14. **Hanya `verified` yang mengakui uang.** Pembayaran `pending_verification` atau `rejected` tidak mengurangi piutang, tidak mengurangi utang pemasok, dan tidak menambah saldo kas/bank terverifikasi. (FR-PAY-003, FR-CASH-004, FR-AP-003)
+15. **Tempo bukan metode pembayaran.** Tempo adalah *settlement type* penjualan kredit. Nilainya dicatat pada `sales.credit_total` dan menjadi piutang, tidak pernah menjadi baris `payments`. (T-18)
+16. **Pergerakan kas adalah hilir.** `cash_movements` hanya ditulis setelah pembayaran `verified`, atau untuk pergerakan nonpembayaran yang dimiliki FT-15. `cash_movements.payment_id` menjadi rujukan; fitur pembayaran tidak menulis `cash_movements` sendiri.
 
 ### Definition of Done (berlaku semua fitur)
 
@@ -560,7 +564,7 @@ Nama route, controller, dan permission adalah **USULAN**. Tidak ada endpoint yan
 
 1. Posting invoice tidak menambah stok; ia hanya menulis `supplier_invoices`, item, dan reklasifikasi kewajiban.
 2. Tautkan invoice ke penerimaan lewat `supplier_invoice_receipt_items` dengan validasi qty dan nilai kumulatif.
-3. Pembayaran utang mengurangi `payments` dan utang hanya bila berstatus verified.
+3. Pembayaran utang mengurangi `payments` dan utang hanya bila berstatus verified. **Kepemilikan siklus hidup `payments` ada di FT-11**; FT-06 membuat dan memverifikasi baris pembayaran lewat mekanisme FT-11, bukan implementasi paralel.
 4. Koreksi valuasi setelah barang terjual memerlukan `receipt_traces`; tanpa itu, kasus ini blocker (OQ-02).
 5. Cegah duplikasi invoice dengan unique pada `supplier_id` + `supplier_invoice_number`.
 
@@ -844,8 +848,9 @@ Nama route, controller, dan permission adalah **USULAN**. Tidak ada endpoint yan
 3. Split payment menghasilkan beberapa baris `payments` dengan alokasi per baris; total alokasi harus sama dengan `grand_total`.
 4. Pembayaran tunai langsung `verified` oleh kasir; transfer dan QRIS manual `pending_verification`.
 5. Simpan `sales.paid_total` sebagai total pembayaran recorded, `credit_total` sebagai nominal pending/tempo yang menjadi piutang, dan `change_amount` terpisah.
-6. Jangan bersihkan keranjang sebelum hasil posting diketahui; sediakan endpoint pemeriksaan berbasis `request_id`.
-7. Kunci `inventory_balances` baris terkait dalam urutan `product_id` naik untuk mencegah deadlock.
+6. **Batas ke FT-11.** FT-10 hanya *membuat* baris `payments` beserta alokasi awalnya. Transisi status verifikasi, penolakan, pembalikan, dan pencatatan `payment_verification` adalah milik FT-11. FT-10 tidak boleh memverifikasi transfer/QRIS.
+7. Jangan bersihkan keranjang sebelum hasil posting diketahui; sediakan endpoint pemeriksaan berbasis `request_id`.
+8. Kunci `inventory_balances` baris terkait dalam urutan `product_id` naik untuk mencegah deadlock.
 
 #### 5. Jebakan Implementasi
 
@@ -876,7 +881,7 @@ Nama route, controller, dan permission adalah **USULAN**. Tidak ada endpoint yan
 
 ### [FT-11] Payment Recording & Verification
 
-**Domain:** Payment  
+**Domain:** Financial Recording (sub-domain: Payment)  
 **Phase:** PH-4 Point of Sale  
 **Milestone:** MILESTONE 4.3: Payment Verification  
 **Prioritas:** P0  
@@ -886,7 +891,13 @@ Nama route, controller, dan permission adalah **USULAN**. Tidak ada endpoint yan
 
 #### 1. Deskripsi Singkat
 
-Pencatatan pembayaran manual dengan status verifikasi. Tunai langsung verified oleh kasir; transfer dan QRIS manual berstatus pending sampai Finance memverifikasi. Hasil: hanya pembayaran verified yang mengurangi piutang dan menambah kas.
+Pencatatan pembayaran manual dengan status verifikasi. **Payment adalah kapabilitas Financial Recording, bukan sistem bisnis independen dan bukan payment gateway.** Fitur ini merekam uang yang diterima atau dibayar dan menghubungkannya ke transaksi sumbernya; ia tidak memproses, memindahkan, atau menyinkronkan uang.
+
+Dipakai Finance sebagai verifikator, dan Kasir hanya untuk tunai yang ia terima langsung di laci. Hasil: hanya pembayaran `verified` yang diakui sebagai kas/bank masuk atau keluar dan boleh dialokasikan sebagai pelunasan.
+
+**Batas tanggung jawab.** FT-11 memegang siklus hidup `payments` (record → verify/reject → reverse) beserta `payment_allocations`. FT-11 **tidak** memegang perhitungan saldo piutang atau utang, dan **tidak** menulis `cash_movements`. Keduanya dikonsumsi dari hilir: piutang/utang dihitung FT-12 dan FT-06 dari alokasi terverifikasi, sedangkan `cash_movements` ditulis FT-09 dan FT-15.
+
+**Invariabel.** Pembayaran `pending_verification` atau `rejected` tidak mengurangi piutang, tidak menambah kas/bank terverifikasi, dan tidak dianggap lunas (KD-04, KD-06). Tempo adalah *settlement type* penjualan kredit, bukan metode pembayaran; nilai tempo tidak pernah menjadi baris `payments` melainkan `sales.credit_total` dan piutang (lihat T-18).
 
 #### 2. Ekspektasi API
 
@@ -905,21 +916,35 @@ Nama route, controller, dan permission adalah **USULAN**. Tidak ada endpoint yan
 
 | Tabel | Fungsi dalam fitur | Operasi |
 |---|---|---|
-| `accounts` | Data fitur FT-11 | Read / Insert / Update / Reference |
-| `audit_events` | Data fitur FT-11 | Append-only |
-| `payment_allocations` | Data fitur FT-11 | Read / Insert / Update |
-| `payment_methods` | Data fitur FT-11 | Read / Insert / Update / Reference |
-| `payments` | Data fitur FT-11 | Read / Insert / Update |
+| `accounts` | Akun kas/bank tujuan pencatatan pembayaran | Read / Reference |
+| `audit_events` | Jejak audit transisi status verifikasi | Append-only |
+| `expenses` | Target alokasi pembayaran biaya | Read / Reference |
+| `payment_allocations` | Alokasi pembayaran ke dokumen sumber | Read / Insert / Update |
+| `payment_methods` | Metode pembayaran dan flag `requires_verification` | Read / Reference |
+| `payment_verification` | Riwayat transisi status verifikasi, immutable | Insert / Read (append-only) |
+| `payments` | Dokumen pembayaran: record → verify/reject → reverse | Read / Insert / Update |
+| `refund_liabilities` | Target alokasi refund | Read / Reference |
+| `sales` | Transaksi sumber penjualan dan piutang | Read / Reference |
+| `supplier_invoices` | Transaksi sumber utang pemasok | Read / Reference |
+
+**Catatan operasi.** FT-11 menulis `payments`, `payment_allocations`, `payment_verification`, dan `audit_events`. Tabel target alokasi (`sales`, `supplier_invoices`, `expenses`, `refund_liabilities`) hanya **dibaca** untuk validasi sisa tagihan; statusnya diperbarui oleh fitur pemiliknya setelah alokasi terverifikasi tersedia. FT-11 tidak menulis `cash_movements` maupun saldo piutang/utang.
+
+`payment_verification` adalah entitas yang didefinisikan PRD §12.1 dan §12.3 serta CHANGELOG v1.2, namun **belum ada pada ERD PDF**. Sampai ERD diperbarui, struktur kolomnya diturunkan dari PRD: referensi ke `payments`, status asal dan status tujuan, aktor, waktu, dan alasan. Perbedaan ini dicatat sebagai T-21.
 
 #### 4. Rekomendasi Teknis
 
 1. `payments.status` bertipe enum `payment_status`, bukan varchar.
 2. Verifikasi hanya menambah kas dan mengurangi piutang bila status menjadi `verified`.
-3. Verifikasi menulis `audit_events` transisi status secara implisit lewat `verified_at` dan `verified_by`; catat juga jejak transisi.
+3. Verifikasi menulis `payment_verification` dan `audit_events` untuk setiap transisi status; `verified_at` dan `verified_by` pada `payments` adalah nilai ringkas, bukan satu-satunya jejak.
 4. Cegah alokasi ganda: verifikasi bersifat idempotent terhadap `payment_allocations` yang ada.
 5. Kasir tidak boleh memverifikasi transfer/QRIS; hanya tunai yang ia terima langsung.
 6. Lampiran bukti bersifat opsional; jangan blokir verifikasi tanpa lampiran.
 7. Tidak ada route webhook, callback, atau sinkronisasi pembayaran.
+8. **Referensi transaksi sumber.** ERD `payments` tidak memiliki `source_type`/`source_id`; hubungan ke transaksi sumber **hanya** melalui `payment_allocations`. Karena itu setiap `payments` wajib memiliki minimal satu alokasi sebelum boleh diverifikasi, dan `payment_allocations` dijaga CHECK tepat-satu-target (lihat T-08). Pembayaran tanpa alokasi bukan pelunasan dan tidak boleh dihitung sebagai pengurang piutang/utang.
+9. **Arah pembayaran.** `payments.direction` (`payment_direction`) menentukan apakah pembayaran menambah atau mengurangi kas. Rekaman masuk dan keluar memakai tabel dan mekanisme verifikasi yang sama.
+10. **Idempotency.** Verifikasi, penolakan, dan pembalikan bersifat idempotent: mengulang aksi pada status yang sama tidak menambah alokasi, tidak menggandakan `cash_movements`, dan tidak menulis transisi `payment_verification` duplikat.
+11. **Reversal.** Pembatalan pembayaran `verified` memakai dokumen pembalik (`reversal_of_id`, `reversed_at`) dan membuka kembali sisa piutang/utang; baris asal tidak dihapus maupun diedit nilainya.
+12. **Nama atribut.** PRD §12.3 memakai `recorded_at`/`recorded_by`; ERD memakai `paid_at`/`created_by`. Gunakan nama ERD sebagai acuan implementasi (lihat T-22).
 
 #### 5. Jebakan Implementasi
 
@@ -928,12 +953,36 @@ Nama route, controller, dan permission adalah **USULAN**. Tidak ada endpoint yan
 - Alokasi ganda ke invoice yang sama saat verifikasi diulang.
 - Verifikasi tanpa record jejak audit transisi status.
 - Menambahkan endpoint webhook/callback — dilarang oleh FR-PAY-010.
+- Memperlakukan Payment sebagai sistem terpisah dengan basis data atau saldo sendiri, sehingga kas tercatat dua kali di luar `cash_movements`.
+- Menulis `cash_movements` dari FT-11 — kepemilikan ada di FT-09 dan FT-15.
+- Menghitung piutang/utang di dalam FT-11 — FT-11 hanya menyediakan alokasi terverifikasi untuk dikonsumsi FT-12 dan FT-06.
+- Menyimpan nilai tempo sebagai baris `payments` sehingga piutang dianggap lunas (T-18).
+- Memverifikasi pembayaran tanpa alokasi, lalu menghitungnya sebagai pelunasan.
+- Mengedit atau menghapus baris pembayaran `verified` saat koreksi, bukan membuat dokumen pembalik.
 
 #### 6. Open Questions
 
 | OQ ID | Pertanyaan | Dampak | Status |
 |---|---|---|---|
 | OQ-10 | Lihat Bagian 6 | Implementasi FT-11 tidak dapat diverifikasi penuh | Terbuka |
+| OQ-16 | Batas pasti kepemilikan `payment_verification`: tabel baru, atau cukup `audit_events` saja? PRD mendefinisikan entitas terpisah, ERD belum memuatnya. | Menentukan desain tabel pada TSK-0081 | Terbuka — Owner Decision Required |
+
+#### 6b. Ketergantungan Antarfitur
+
+| Arah | Fitur | Sifat ketergantungan |
+|---|---|---|
+| Prasyarat | FT-01 | Permission dan sesi untuk aksi verifikasi |
+| Prasyarat | FT-03 | Master `accounts` dan `payment_methods` |
+| Prasyarat | FT-16 | Mekanisme `audit_events` dan approval |
+| Sumber data | FT-06 | `supplier_invoices` sebagai target alokasi utang |
+| Sumber data | FT-10 | Baris `payments` hasil split payment checkout beserta alokasi awal |
+| Sumber data | FT-12 | `sales` dan piutang sebagai target alokasi |
+| Konsumen | FT-06 | Mengurangi utang pemasok dari alokasi terverifikasi |
+| Konsumen | FT-12 | Menghitung sisa dan aging piutang dari alokasi terverifikasi |
+| Konsumen | FT-09, FT-15 | Menulis `cash_movements` yang mereferensikan `payments` |
+| Konsumen | FT-17, FT-18 | KPI Pembayaran Menunggu Verifikasi dan laporan |
+
+**Arah panah berarti:** FT-11 menyediakan `payments` dan alokasi terverifikasi; fitur konsumen menghitung saldo dan menulis pergerakan kas. FT-11 tidak boleh bergantung balik pada FT-12 atau FT-15 untuk menentukan status verifikasi.
 
 #### 7. Task Checklist
 
@@ -1212,6 +1261,8 @@ Nama route, controller, dan permission adalah **USULAN**. Tidak ada endpoint yan
 3. Pengakuan biaya belum dibayar membentuk kewajiban; pembayaran tidak mengakui beban kedua.
 4. Kategori kas nonoperasional (modal, pengambilan pribadi, pokok pinjaman) terpisah dari laba operasional.
 5. Biaya disimpan dengan `recognition_date` dan tanggal pembayaran terpisah.
+6. **Batas ke FT-11.** FT-15 menulis `cash_movements` dan mereferensikan `payments` lewat `cash_movements.payment_id`. FT-15 tidak membuat maupun memverifikasi `payments`; ia hanya mencatat pergerakan kas yang timbul dari pembayaran yang sudah `verified`.
+7. Pergerakan kas nonpenjualan yang bukan pembayaran (setoran modal, pengambilan pribadi, transfer internal) tetap dicatat FT-15 tanpa baris `payments`.
 
 #### 5. Jebakan Implementasi
 
@@ -2100,6 +2151,8 @@ Temuan di bawah diperoleh dari pembacaan PRD v1.2 dan ERD. PRD dan ERD **tidak d
 | T-18 | Tempo masih tercantum sebagai nilai metode pembayaran pada `payments.method` pada rancangan konseptual PRD §12.3, padahal keputusan Owner memisahkan settlement type dari payment method. | PRD §12.3 vs Keputusan Owner B | Penjualan kredit dapat tercatat sebagai "sudah dibayar dengan tempo", merusak piutang. | `payments` hanya untuk pembayaran yang benar-benar diterima (tunai, transfer, QRIS). Tempo dicatat sebagai `sales.credit_total` + piutang, bukan baris pembayaran. | **Conflict** |
 | T-19 | `sales.credit_total` dan `sales.paid_total` bertipe `numeric(20,0)` tanpa constraint hubungan dengan `grand_total`. | ERD `sales` | Total dapat tidak seimbang tanpa terdeteksi. | Tambahkan CHECK `paid_total + credit_total = grand_total` dan `grand_total = subtotal - diskon + biaya + pajak` sesuai definisi. | **Design Risk** |
 | T-20 | Belum ada keputusan library decimal PHP (OQ-07), sedangkan seluruh perhitungan HPP bergantung padanya. | PRD OQ-07 | Pemilihan library dapat mengubah perilaku pembulatan. | Putuskan pada ADR sebelum FT-08 dimulai; sampai itu, FT-08 task implementasi berstatus Blocked. | **Owner Decision Required** |
+| T-21 | PRD §12.1 dan §12.3 serta CHANGELOG v1.2 mendefinisikan entitas `payment_verification` sebagai entitas baru, tetapi ERD PDF tidak memuat tabel tersebut dan FT-11 semula tidak mencantumkannya pada tabel database. | PRD §12.1, §12.3, §22 vs ERD PDF | Riwayat transisi verifikasi tidak punya tempat penyimpanan yang disepakati; audit verifikasi berpotensi hilang. | FT-11 kini mencantumkan `payment_verification` sebagai tabel append-only dengan kolom diturunkan dari PRD. ERD perlu diperbarui agar konsisten. Keputusan struktur kolom final adalah Owner Decision. | **Missing** |
+| T-22 | PRD §12.3 menamai atribut waktu/pembuat pembayaran sebagai `recorded_at` dan `recorded_by`, sedangkan ERD memakai `paid_at` dan `created_by`. | PRD §12.3 vs ERD `payments` | Dua nama untuk konsep yang sama; implementasi dapat membuat kolom duplikat. | Gunakan nama ERD `paid_at` dan `created_by` sebagai acuan implementasi; perlakukan nama PRD sebagai konseptual. Perbaikan nama pada PRD dicatat sebagai usulan, tidak diubah pada fase ini. | **Recommendation** |
 
 ---
 
@@ -2138,6 +2191,7 @@ Keputusan berikut diberikan eksplisit oleh Project Owner dan **dipakai** oleh bu
 | OQ-13 | Jenis barang baseline &mdash; sebagian tertutup KD-08; sisa: konfirmasi produk P1 | FT-02 | Project Owner | Sebagian tertutup |
 | OQ-14 | Jumlah toko, gudang, dan kasir yang dilayani | FT-07, FT-09 | Project Owner | Terbuka |
 | OQ-15 | Batas nilai dan isi dokumen yang memerlukan approval berjenjang | FT-16 | Project Owner | Terbuka &mdash; Blocker |
+| OQ-16 | Kepemilikan `payment_verification`: tabel terpisah atau cukup `audit_events`? PRD mendefinisikannya, ERD belum memuatnya | FT-11 | Project Owner + Tech Lead | Terbuka &mdash; Owner Decision Required |
 
 ### OQ yang ditutup oleh keputusan Owner
 
@@ -2147,7 +2201,17 @@ Keputusan berikut diberikan eksplisit oleh Project Owner dan **dipakai** oleh bu
 | OQ-11 | Tunai boleh langsung `verified` oleh kasir | KD-01 |
 | OQ-13 | Baseline P0 barang kemasan | KD-08 (sebagian; sisa konfirmasi P1) |
 
-PRD v1.2 belum diperbarui untuk mencerminkan penutupan ini. Perbedaan dicatat sebagai temuan T-01, T-02, dan T-13.
+**Status PRD.** Sebagian penutupan ini sudah tercermin pada PRD v1.2, sebagian belum:
+
+| Aspek | Status pada PRD v1.2 | Bukti |
+|---|---|---|
+| FR-PAY-002 (tunai langsung `verified` oleh kasir) | **Sudah** — kolom Status `Approved (Owner)` | PRD §7.9 |
+| FR-PAY-011, FR-PAY-012 (QRIS/transfer manual) | **Sudah** — kolom Status `Approved (Owner)` | PRD §7.9 |
+| FR-PAY-010 (tanpa gateway/webhook) | **Sudah** — kolom Status `Approved (Owner)` | PRD §7.9 |
+| Tabel OQ-10 dan OQ-11 di §18 | **Belum** — masih `Open`, padahal keputusan sudah ada | PRD §18 |
+| Kewajiban lampiran bukti pada FR-PAY-001 | **Belum** — belum ditegaskan opsional | PRD §7.9 vs KD-07 |
+
+Sisa perbedaan ini dicatat sebagai T-01, T-02, dan T-13. Buku ini memakai keputusan Owner (KD-01, KD-07) sebagai acuan operasional sampai PRD direvisi.
 
 ---
 
@@ -2219,6 +2283,7 @@ Total FR terpetakan: **189 / 189**. Tidak ada FR tanpa fitur.
 | `locations` | FT-01, FT-07, FT-09, FT-14 |
 | `payment_allocations` | FT-06, FT-10, FT-11, FT-12, FT-17 |
 | `payment_methods` | FT-03, FT-11 |
+| `payment_verification` | FT-11 (didefinisikan PRD §12.1/§12.3; **belum ada pada ERD PDF** — lihat T-21) |
 | `payments` | FT-06, FT-10, FT-11, FT-12, FT-17, FT-18 |
 | `permissions` | FT-01 |
 | `price_histories` | FT-04 |
