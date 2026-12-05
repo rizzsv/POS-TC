@@ -60,7 +60,7 @@ final class InventoryMath
     /**
      * Kuantitas pada skala kolom, HALF_UP.
      */
-    public static function qty(string|int|float|BigDecimal $value): BigDecimal
+    public static function qty(string|int|BigDecimal $value): BigDecimal
     {
         return self::of($value)->toScale(self::QTY_SCALE, self::MODE);
     }
@@ -68,7 +68,7 @@ final class InventoryMath
     /**
      * Nilai persediaan / value_delta pada skala kolom, HALF_UP.
      */
-    public static function value(string|int|float|BigDecimal $value): BigDecimal
+    public static function value(string|int|BigDecimal $value): BigDecimal
     {
         return self::of($value)->toScale(self::VALUE_SCALE, self::MODE);
     }
@@ -76,7 +76,7 @@ final class InventoryMath
     /**
      * Biaya per unit pada skala kolom, HALF_UP.
      */
-    public static function unitCost(string|int|float|BigDecimal $value): BigDecimal
+    public static function unitCost(string|int|BigDecimal $value): BigDecimal
     {
         return self::of($value)->toScale(self::UNIT_COST_SCALE, self::MODE);
     }

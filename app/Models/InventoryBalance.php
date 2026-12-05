@@ -15,6 +15,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * Tidak ada kolom status stok: Handbook v2.0 menghapus karantina.
  * Baris tidak dihapus: saldo yang sudah nol tetap tersimpan sebagai jejak.
+ *
+ * @property string $quantity Kuantitas dalam satuan dasar (cast `decimal:6`).
+ * @property string $inventory_value Nilai persediaan, sumber kebenaran valuasi (cast `decimal:4`).
+ * @property string $average_unit_cost HPP berjalan per unit (cast `decimal:8`).
  */
 class InventoryBalance extends Model
 {

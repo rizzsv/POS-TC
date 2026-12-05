@@ -20,6 +20,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * tetap terbaca.
  *
  * Tanpa kolom harga: harga berada pada `product_units` per satuan.
+ *
+ * @property string $minimum_stock Batas stok minimum (cast `decimal:6`).
  */
 class Product extends Model
 {
