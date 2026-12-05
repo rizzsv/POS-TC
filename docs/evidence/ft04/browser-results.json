@@ -1,0 +1,80 @@
+[
+  {
+    "scenario": "Login Owner",
+    "expected": "redirect ke /users",
+    "actual": "users",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Siapkan satuan uji",
+    "expected": "302 dari POST /units",
+    "actual": "302",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Buat produk dengan harga jual",
+    "expected": "302 dari POST /products",
+    "actual": "302",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Produk tampil di daftar",
+    "expected": "baris ditemukan",
+    "actual": "rows=1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Harga jual awal tampil",
+    "expected": "15.000 terlihat",
+    "actual": "E2E-PRC-48C69F\tProduk Harga 48C69F\t—\tP48C69Fjual 15.000\t0\tAktif\t\nUbah\nSatuan\nHapus",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Ubah harga jual",
+    "expected": "303 dari PUT /products/{id}",
+    "actual": "303",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Harga jual baru tersimpan",
+    "expected": "17.500 tampil",
+    "actual": "E2E-PRC-48C69F\tProduk Harga 48C69F\t—\tP48C69Fjual 17.500\t0\tAktif\t\nUbah\nSatuan\nHapus",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Harga 5 desimal ditolak",
+    "expected": "pesan error pada field harga jual",
+    "actual": "messages=1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Harga tidak berubah setelah ditolak",
+    "expected": "tetap 17.500",
+    "actual": "E2E-PRC-48C69F\tProduk Harga 48C69F\t—\tP48C69Fjual 17.500\t0\tAktif\t\nUbah\nSatuan\nHapus",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Harga melebihi presisi ditolak",
+    "expected": "pesan validasi presisi, bukan 500",
+    "actual": "status=303 messages=1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Hapus produk uji",
+    "expected": "baris hilang",
+    "actual": "rows=0",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Hapus satuan uji",
+    "expected": "baris hilang",
+    "actual": "rows=0",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /products tanpa login",
+    "expected": "redirect ke /login",
+    "actual": "login",
+    "status": "PASS"
+  }
+]
