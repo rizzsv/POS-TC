@@ -3,6 +3,7 @@
 namespace App\Services\Inventory;
 
 use App\Exceptions\DomainException;
+use App\Models\CostEvent;
 use App\Models\InventoryBalance;
 use App\Models\Location;
 use App\Models\Product;
@@ -134,12 +135,27 @@ class InventoryService
      * Baris diurutkan menurut `product_id` sebelum dikunci agar transaksi
      * multi-produk tidak saling menunggu dalam urutan berlawanan.
      *
-     * @param  array<int, array{product_id: string, quantity: string|int|float, inventory_value: string|int|float, physical_date: string}>  $lines
+     * Dua arah mutasi ditangani di sini:
+     *
+     * - **Masuk** (`opening`, `receipt`): nilai persediaan bertambah sebesar
+     *   `inventory_value` yang dikirim, lalu HPP berjalan dihitung ulang dari
+     *   nilai dan kuantitas baru (moving weighted average).
+     * - **Keluar** (`issue`): nilai keluar dihitung dari HPP berjalan pada
+     *   saat itu, bukan dari nilai kiriman. Saat pengeluaran menghabiskan
+     *   seluruh kuantitas, sisa nilai diserap agar saldo tepat nol.
+     *
+     * Setiap mutasi menghasilkan tepat satu `cost_events` yang menyimpan
+     * kondisi sebelum dan sesudah, sehingga snapshot HPP transaksi lama tidak
+     * pernah dihitung ulang.
+     *
+     * @param  array<int, array{product_id: string, quantity: string|int|float, inventory_value?: string|int|float, physical_date: string}>  $lines
      * @return array<int, StockMovement>
      */
     private function postLines(User $actor, Location $location, array $lines, string $movementType): array
     {
         usort($lines, static fn (array $a, array $b): int => $a['product_id'] <=> $b['product_id']);
+
+        $isOutgoing = $movementType === StockMovement::TYPE_ISSUE;
 
         $products = Product::query()
             ->where('business_id', $actor->business_id)
@@ -159,20 +175,11 @@ class InventoryService
             }
 
             $quantity = InventoryMath::qty($line['quantity']);
-            $value = InventoryMath::value($line['inventory_value']);
 
             if ($quantity->isLessThanOrEqualTo(0)) {
                 throw new DomainException(
-                    'Kuantitas saldo awal harus lebih besar dari nol.',
+                    'Kuantitas mutasi harus lebih besar dari nol.',
                     'INVENTORY_QUANTITY_INVALID',
-                    Response::HTTP_UNPROCESSABLE_ENTITY,
-                );
-            }
-
-            if ($value->isLessThan(0)) {
-                throw new DomainException(
-                    'Nilai persediaan tidak boleh negatif.',
-                    'INVENTORY_VALUE_INVALID',
                     Response::HTTP_UNPROCESSABLE_ENTITY,
                 );
             }
@@ -184,17 +191,54 @@ class InventoryService
             // tidak ada nilai uang yang menyentuh float.
             $currentQty = InventoryMath::qty($balance->quantity);
             $currentValue = InventoryMath::value($balance->inventory_value);
+            $currentCost = InventoryMath::averageCost($currentValue, $currentQty);
 
-            if ($currentQty->isGreaterThan(0) || $currentValue->isGreaterThan(0)) {
-                throw new DomainException(
-                    'Saldo awal hanya boleh diinisialisasi sekali per produk dan lokasi.',
-                    'INVENTORY_OPENING_ALREADY_SET',
-                    Response::HTTP_UNPROCESSABLE_ENTITY,
-                );
+            if ($isOutgoing) {
+                if ($quantity->isGreaterThan($currentQty)) {
+                    throw new DomainException(
+                        'Stok tidak mencukupi untuk pengeluaran ini.',
+                        'INVENTORY_INSUFFICIENT_STOCK',
+                        Response::HTTP_UNPROCESSABLE_ENTITY,
+                    );
+                }
+
+                // Nilai keluar memakai HPP berjalan saat ini; pengeluaran
+                // terakhir menyerap seluruh sisa nilai agar saldo tepat nol.
+                $value = InventoryMath::outgoingValue($quantity, $currentQty, $currentValue, $currentCost);
+                $quantityDelta = $quantity->negated();
+                $valueDelta = $value->negated();
+                $newQty = InventoryMath::qty($currentQty->minus($quantity));
+                $newValue = InventoryMath::value($currentValue->minus($value));
+            } else {
+                $value = InventoryMath::value($line['inventory_value'] ?? '0');
+
+                if ($value->isLessThan(0)) {
+                    throw new DomainException(
+                        'Nilai persediaan tidak boleh negatif.',
+                        'INVENTORY_VALUE_INVALID',
+                        Response::HTTP_UNPROCESSABLE_ENTITY,
+                    );
+                }
+
+                if ($movementType === StockMovement::TYPE_OPENING
+                    && ($currentQty->isGreaterThan(0) || $currentValue->isGreaterThan(0))) {
+                    throw new DomainException(
+                        'Saldo awal hanya boleh diinisialisasi sekali per produk dan lokasi.',
+                        'INVENTORY_OPENING_ALREADY_SET',
+                        Response::HTTP_UNPROCESSABLE_ENTITY,
+                    );
+                }
+
+                $quantityDelta = $quantity;
+                $valueDelta = $value;
+                $newQty = InventoryMath::qty($currentQty->plus($quantity));
+                $newValue = InventoryMath::value($currentValue->plus($value));
             }
 
-            $newQty = InventoryMath::qty($currentQty->plus($quantity));
-            $newValue = InventoryMath::value($currentValue->plus($value));
+            // HPP berjalan selalu diturunkan dari nilai persediaan otoritatif,
+            // tidak pernah dihitung ulang dari HPP sebelumnya yang sudah dibulatkan.
+            $newCost = InventoryMath::averageCost($newValue, $newQty);
+            $sourceReference = $this->sourceReference($movementType, $actor, $location, $product->sku);
 
             $movement = StockMovement::query()->create([
                 'id' => (string) Str::orderedUuid(),
@@ -202,12 +246,35 @@ class InventoryService
                 'location_id' => $location->id,
                 'product_id' => $productId,
                 'movement_type' => $movementType,
-                'quantity_delta' => (string) $quantity,
-                'value_delta' => (string) $value,
+                'quantity_delta' => (string) $quantityDelta,
+                'value_delta' => (string) $valueDelta,
                 'quantity_after' => (string) $newQty,
                 'inventory_value_after' => (string) $newValue,
-                'average_cost_after' => (string) InventoryMath::averageCost($newValue, $newQty),
-                'source_reference' => $this->sourceReference($movementType, $actor, $location, $product->sku),
+                'average_cost_after' => (string) $newCost,
+                'source_reference' => $sourceReference,
+                'physical_date' => $line['physical_date'],
+                'posted_at' => $now,
+                'created_by' => $actor->id,
+            ]);
+
+            // FT-08: satu cost event per mutasi, menyimpan kondisi sebelum dan
+            // sesudah sehingga histori HPP dapat ditelusuri tanpa hitung ulang.
+            CostEvent::query()->create([
+                'id' => (string) Str::orderedUuid(),
+                'business_id' => $actor->business_id,
+                'location_id' => $location->id,
+                'product_id' => $productId,
+                'stock_movement_id' => $movement->id,
+                'event_type' => $movementType,
+                'source_reference' => $sourceReference,
+                'quantity_before' => (string) $currentQty,
+                'inventory_value_before' => (string) $currentValue,
+                'average_cost_before' => (string) $currentCost,
+                'quantity_delta' => (string) $quantityDelta,
+                'value_delta' => (string) $valueDelta,
+                'quantity_after' => (string) $newQty,
+                'inventory_value_after' => (string) $newValue,
+                'unit_cost_snapshot' => (string) $newCost,
                 'physical_date' => $line['physical_date'],
                 'posted_at' => $now,
                 'created_by' => $actor->id,
@@ -215,7 +282,7 @@ class InventoryService
 
             $balance->setAttribute('quantity', (string) $newQty);
             $balance->setAttribute('inventory_value', (string) $newValue);
-            $balance->setAttribute('average_unit_cost', (string) InventoryMath::averageCost($newValue, $newQty));
+            $balance->setAttribute('average_unit_cost', (string) $newCost);
             $balance->save();
 
             $movements[] = $movement;
@@ -389,6 +456,43 @@ class InventoryService
 
         return str_contains($message, 'deadlock detected')
             || str_contains($message, 'could not serialize access');
+    }
+
+    /**
+     * Memposting barang masuk dari dokumen sumber (kontrak FT-05/FT-10).
+     *
+     * Belum ada jalur pengguna yang memanggil ini: modul pembelian belum
+     * tersedia. Method ini disediakan sebagai kontrak service dan diuji lewat
+     * test adapter, bukan sebagai endpoint.
+     *
+     * @param  array<int, array{product_id: string, quantity: string|int|float, inventory_value: string|int|float, physical_date: string}>  $lines
+     * @return array<int, StockMovement>
+     */
+    public function postReceipt(User $actor, Location $location, array $lines): array
+    {
+        $this->assertLocationInScope($actor, $location);
+
+        return $this->withDeadlockRetry(fn (): array => DB::transaction(
+            fn (): array => $this->postLines($actor, $location, $lines, StockMovement::TYPE_RECEIPT),
+        ));
+    }
+
+    /**
+     * Memposting barang keluar (kontrak FT-10).
+     *
+     * Nilai keluar dihitung dari HPP berjalan, bukan dari nilai kiriman.
+     * Sebelum FT-10 tersedia, method ini hanya dipakai test adapter.
+     *
+     * @param  array<int, array{product_id: string, quantity: string|int|float, physical_date: string}>  $lines
+     * @return array<int, StockMovement>
+     */
+    public function postIssue(User $actor, Location $location, array $lines): array
+    {
+        $this->assertLocationInScope($actor, $location);
+
+        return $this->withDeadlockRetry(fn (): array => DB::transaction(
+            fn (): array => $this->postLines($actor, $location, $lines, StockMovement::TYPE_ISSUE),
+        ));
     }
 
     /**

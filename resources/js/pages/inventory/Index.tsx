@@ -21,6 +21,7 @@ type Props = {
     locations: LocationRow[];
     categories: CategoryRow[];
     filters: { location: string; search: string; category: string };
+    valuation: { inventory_value: string; total_quantity: string };
     can: { view: boolean; manage: boolean };
 };
 
@@ -37,7 +38,7 @@ function formatDecimal(value: string, maxFraction: number): string {
     return trimmed.length > 0 ? `${grouped},${trimmed}` : grouped;
 }
 
-export default function InventoryIndex({ balances, locations, categories, filters, can }: Props) {
+export default function InventoryIndex({ balances, locations, categories, filters, valuation, can }: Props) {
     const applyFilter = (patch: Partial<Props['filters']>) => {
         router.get('/inventory', { ...filters, ...patch }, { preserveState: true, replace: true });
     };
@@ -129,6 +130,21 @@ export default function InventoryIndex({ balances, locations, categories, filter
                                 </option>
                             ))}
                         </select>
+                    </div>
+                </section>
+
+                <section id="valuation-summary" className="grid gap-4 rounded-md border p-4 sm:grid-cols-2">
+                    <div>
+                        <p className="text-xs text-muted-foreground">Total nilai persediaan (lokasi ini)</p>
+                        <p className="text-2xl font-semibold tabular-nums">
+                            {formatDecimal(valuation.inventory_value, 4)}
+                        </p>
+                    </div>
+                    <div>
+                        <p className="text-xs text-muted-foreground">Total kuantitas (satuan dasar)</p>
+                        <p className="text-2xl font-semibold tabular-nums">
+                            {formatDecimal(valuation.total_quantity, 6)}
+                        </p>
                     </div>
                 </section>
 

@@ -1,0 +1,104 @@
+[
+  {
+    "scenario": "Login Owner",
+    "expected": "redirect ke /users",
+    "actual": "users",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Siapkan produk uji",
+    "expected": "302 dari POST /products",
+    "actual": "302",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Produk uji ditemukan",
+    "expected": "id produk ada",
+    "actual": "01a245ba-5274-7f5c-9613-3596bd40f9fd",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Inisialisasi saldo awal",
+    "expected": "tidak 4xx/5xx",
+    "actual": "status=0",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Ringkasan valuasi tampil",
+    "expected": "panel ada",
+    "actual": "count=1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Total kuantitas",
+    "expected": "10",
+    "actual": "Total nilai persediaan (lokasi ini)\n\n10.000\n\nTotal kuantitas (satuan dasar)\n\n10",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Total nilai persediaan",
+    "expected": "10.000",
+    "actual": "Total nilai persediaan (lokasi ini)\n\n10.000\n\nTotal kuantitas (satuan dasar)\n\n10",
+    "status": "PASS"
+  },
+  {
+    "scenario": "HPP per unit di daftar",
+    "expected": "1.000",
+    "actual": "E2E-COST-2F381F\tProduk Costing 2F381F\t10\t10.000\t1.000\tCukup\tKartu stok",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Histori HPP tampil",
+    "expected": "tabel ada",
+    "actual": "count=1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Satu cost event untuk satu mutasi",
+    "expected": "1 baris",
+    "actual": "rows=1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "HPP sesudah tercatat",
+    "expected": "1.000",
+    "actual": "Waktu\tJenis\tHPP sebelum\tHPP sesudah\tNilai sebelum\tNilai sesudah\n2026-12-05 10:22:51\tSaldo awal\t0\t1.000\t0\t10.000",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Nilai sesudah tercatat",
+    "expected": "10.000",
+    "actual": "Waktu\tJenis\tHPP sebelum\tHPP sesudah\tNilai sebelum\tNilai sesudah\n2026-12-05 10:22:51\tSaldo awal\t0\t1.000\t0\t10.000",
+    "status": "PASS"
+  },
+  {
+    "scenario": "HPP dikirim sebagai string (skala 8)",
+    "expected": "str + 1000.00000000",
+    "actual": "str 1000.00000000",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Nilai persediaan dikirim sebagai string (skala 4)",
+    "expected": "str + 10000.0000",
+    "actual": "str 10000.0000",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Tidak ada tombol adjustment/opname",
+    "expected": "0 tombol",
+    "actual": "0",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /inventory tanpa login",
+    "expected": "redirect ke /login",
+    "actual": "login",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Tidak ada error JavaScript",
+    "expected": "0 pageerror",
+    "actual": "0",
+    "status": "PASS"
+  }
+]

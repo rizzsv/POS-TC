@@ -39,8 +39,12 @@ final class InventoryMath
      *
      * Nilai dari request berupa string; `numeric` Laravel sudah menjamin
      * bentuknya angka. Casting ke float dilarang karena kehilangan digit.
+     *
+     * Tipe `float` sengaja **tidak** diterima. Menerimanya akan membuka pintu
+     * bagi nilai uang yang sudah kehilangan presisi sebelum sampai ke sini,
+     * dan tidak ada satu pun pemanggil yang mengirim float.
      */
-    public static function of(string|int|float|BigDecimal|BigRational $value): BigDecimal
+    public static function of(string|int|BigDecimal|BigRational $value): BigDecimal
     {
         if ($value instanceof BigDecimal) {
             return $value;
@@ -50,19 +54,13 @@ final class InventoryMath
             return BigDecimal::of($value)->toScale(self::UNIT_COST_SCALE, self::MODE);
         }
 
-        if (is_float($value)) {
-            // Hanya untuk data lama yang sudah tersimpan sebagai float. Bentuk
-            // string memakai representasi terpendek agar tidak menambah derau.
-            return BigDecimal::of((string) $value);
-        }
-
         return BigDecimal::of((string) $value);
     }
 
     /**
      * Kuantitas pada skala kolom, HALF_UP.
      */
-    public static function qty(string|int|float|BigDecimal $value): BigDecimal
+    public static function qty(string|int|BigDecimal $value): BigDecimal
     {
         return self::of($value)->toScale(self::QTY_SCALE, self::MODE);
     }
@@ -70,7 +68,7 @@ final class InventoryMath
     /**
      * Nilai persediaan / value_delta pada skala kolom, HALF_UP.
      */
-    public static function value(string|int|float|BigDecimal $value): BigDecimal
+    public static function value(string|int|BigDecimal $value): BigDecimal
     {
         return self::of($value)->toScale(self::VALUE_SCALE, self::MODE);
     }
@@ -78,7 +76,7 @@ final class InventoryMath
     /**
      * Biaya per unit pada skala kolom, HALF_UP.
      */
-    public static function unitCost(string|int|float|BigDecimal $value): BigDecimal
+    public static function unitCost(string|int|BigDecimal $value): BigDecimal
     {
         return self::of($value)->toScale(self::UNIT_COST_SCALE, self::MODE);
     }

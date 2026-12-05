@@ -14,6 +14,17 @@ type MovementRow = {
     average_cost_after: string;
 };
 
+type CostEventRow = {
+    id: string;
+    event_type: string;
+    posted_at: string | null;
+    average_cost_before: string;
+    unit_cost_snapshot: string;
+    inventory_value_before: string;
+    inventory_value_after: string;
+    value_delta: string;
+};
+
 type Props = {
     locations: { id: string; code: string; name: string }[];
     products: { id: string; sku: string; name: string }[];
@@ -21,6 +32,7 @@ type Props = {
     product: { id: string; sku: string; name: string } | null;
     balance: { quantity: string; inventory_value: string; average_unit_cost: string } | null;
     movements: MovementRow[];
+    costEvents: CostEventRow[];
 };
 
 const TYPE_LABEL: Record<string, string> = {
@@ -40,7 +52,7 @@ function formatDecimal(value: string, maxFraction: number): string {
     return negative ? `-${body}` : body;
 }
 
-export default function InventoryCard({ locations, products, filters, product, balance, movements }: Props) {
+export default function InventoryCard({ locations, products, filters, product, balance, movements, costEvents }: Props) {
     const apply = (patch: Partial<Props['filters']>) => {
         router.get('/inventory/card', { ...filters, ...patch }, { preserveState: true, replace: true });
     };
@@ -175,6 +187,56 @@ export default function InventoryCard({ locations, products, filters, product, b
                                             </td>
                                             <td className="px-3 py-2 text-right tabular-nums">
                                                 {formatDecimal(m.quantity_after, 6)}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </section>
+
+                <section id="cost-history" className="space-y-3">
+                    <h2 className="text-lg font-medium">Histori HPP</h2>
+
+                    {costEvents.length === 0 ? (
+                        <p
+                            id="cost-empty"
+                            className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground"
+                        >
+                            Belum ada perubahan HPP untuk produk ini.
+                        </p>
+                    ) : (
+                        <div className="overflow-x-auto rounded-md border">
+                            <table id="cost-table" className="w-full text-left text-sm">
+                                <thead className="bg-muted text-muted-foreground">
+                                    <tr>
+                                        <th className="px-3 py-2 font-medium">Waktu</th>
+                                        <th className="px-3 py-2 font-medium">Jenis</th>
+                                        <th className="px-3 py-2 text-right font-medium">HPP sebelum</th>
+                                        <th className="px-3 py-2 text-right font-medium">HPP sesudah</th>
+                                        <th className="px-3 py-2 text-right font-medium">Nilai sebelum</th>
+                                        <th className="px-3 py-2 text-right font-medium">Nilai sesudah</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {costEvents.map((e) => (
+                                        <tr key={e.id} className="border-t">
+                                            <td className="px-3 py-2 text-xs text-muted-foreground">
+                                                {e.posted_at ? e.posted_at.slice(0, 19).replace('T', ' ') : '—'}
+                                            </td>
+                                            <td className="px-3 py-2">{TYPE_LABEL[e.event_type] ?? e.event_type}</td>
+                                            <td className="px-3 py-2 text-right tabular-nums">
+                                                {formatDecimal(e.average_cost_before, 8)}
+                                            </td>
+                                            <td className="px-3 py-2 text-right tabular-nums">
+                                                {formatDecimal(e.unit_cost_snapshot, 8)}
+                                            </td>
+                                            <td className="px-3 py-2 text-right tabular-nums">
+                                                {formatDecimal(e.inventory_value_before, 4)}
+                                            </td>
+                                            <td className="px-3 py-2 text-right tabular-nums">
+                                                {formatDecimal(e.inventory_value_after, 4)}
                                             </td>
                                         </tr>
                                     ))}

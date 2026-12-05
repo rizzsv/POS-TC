@@ -6,6 +6,7 @@ use App\Exceptions\DomainException;
 use App\Http\Controllers\Concerns\MapsDomainErrors;
 use App\Http\Requests\Inventory\StoreOpeningStockRequest;
 use App\Models\Category;
+use App\Models\CostEvent;
 use App\Models\InventoryBalance;
 use App\Models\Location;
 use App\Models\Product;
@@ -109,6 +110,16 @@ class InventoryController extends Controller
 
         return Inertia::render('inventory/Index', [
             'balances' => $rows,
+            // FT-08: total valuasi lokasi terpilih, dihitung dari nilai
+            // persediaan otoritatif — bukan dari HPP yang sudah dibulatkan.
+            'valuation' => [
+                'inventory_value' => (string) InventoryMath::value(
+                    $balances->sum(fn (InventoryBalance $b): string => (string) $b->inventory_value) ?: '0',
+                ),
+                'total_quantity' => (string) InventoryMath::qty(
+                    $balances->sum(fn (InventoryBalance $b): string => (string) $b->quantity) ?: '0',
+                ),
+            ],
             'locations' => $locations,
             'categories' => Category::query()
                 ->where('business_id', $actor->business_id)
@@ -180,6 +191,29 @@ class InventoryController extends Controller
                 ->all();
         }
 
+        $costEvents = [];
+
+        if ($product !== null && $locationId !== '') {
+            $costEvents = CostEvent::query()
+                ->where('business_id', $actor->business_id)
+                ->where('location_id', $locationId)
+                ->where('product_id', $product->id)
+                ->orderBy('posted_at')
+                ->orderBy('id')
+                ->get()
+                ->map(static fn (CostEvent $e): array => [
+                    'id' => (string) $e->getKey(),
+                    'event_type' => (string) $e->getAttribute('event_type'),
+                    'posted_at' => (string) $e->getAttribute('posted_at'),
+                    'average_cost_before' => (string) $e->getAttribute('average_cost_before'),
+                    'unit_cost_snapshot' => (string) $e->getAttribute('unit_cost_snapshot'),
+                    'inventory_value_before' => (string) $e->getAttribute('inventory_value_before'),
+                    'inventory_value_after' => (string) $e->getAttribute('inventory_value_after'),
+                    'value_delta' => (string) $e->getAttribute('value_delta'),
+                ])
+                ->all();
+        }
+
         $balance = $product !== null && $locationId !== ''
             ? InventoryBalance::query()
                 ->where('business_id', $actor->business_id)
@@ -209,6 +243,7 @@ class InventoryController extends Controller
                 'average_unit_cost' => (string) $balance->average_unit_cost,
             ],
             'movements' => $movements,
+            'costEvents' => $costEvents,
         ]);
     }
 

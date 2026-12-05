@@ -16,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * `purchase_price` adalah harga beli acuan dan `sale_price` harga jual
  * aktif. Keduanya nilai tetap per satuan, bukan HPP.
+ *
+ * @property string $conversion_factor Faktor konversi ke satuan dasar (cast `decimal:6`).
  */
 class ProductUnit extends Model
 {
