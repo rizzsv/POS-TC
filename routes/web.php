@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ExpenseCategoryController;
+use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\SupplierController;
@@ -109,4 +110,20 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::put('/payment-methods/{paymentMethod}', [PaymentMethodController::class, 'update'])->name('payment-methods.update');
         Route::delete('/payment-methods/{paymentMethod}', [PaymentMethodController::class, 'destroy'])->name('payment-methods.destroy');
     });
+
+    // FT-07: persediaan. Daftar dan kartu stok memakai `products.view`.
+    // Inisialisasi saldo awal memakai `products.update` karena mengubah nilai
+    // persediaan. Tidak ada route untuk menyesuaikan saldo, sesuai Handbook
+    // v2.0 yang menghapus opname, adjustment, dan transfer.
+    Route::get('/inventory', [InventoryController::class, 'index'])
+        ->middleware('permission:products.view')
+        ->name('inventory.index');
+
+    Route::get('/inventory/card', [InventoryController::class, 'card'])
+        ->middleware('permission:products.view')
+        ->name('inventory.card');
+
+    Route::post('/inventory/opening', [InventoryController::class, 'storeOpening'])
+        ->middleware('permission:products.update')
+        ->name('inventory.opening.store');
 });
