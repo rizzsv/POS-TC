@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php:
+    name: PHP — Pint, PHPStan, PHPUnit
+    runs-on: ubuntu-latest
+
+    # Redis nyata untuk rate limiter login dan LoginRateLimiterTest.
+    # Test berjalan langsung di runner (bukan di dalam container), sehingga
+    # service diakses pada 127.0.0.1 dengan port yang dipetakan di bawah.
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          # composer.json allows ^8.3, but composer.lock pins symfony/* to v8.2.0,
+          # which requires php >=8.4.1. The lockfile was resolved under 8.4.
+          php-version: '8.4'
+          # redis = ekstensi phpredis, dipakai config/database.php
+          # (REDIS_CLIENT default "phpredis") dan dites langsung oleh
+          # LoginRateLimiterTest lewat kelas \Redis.
+          extensions: pdo_sqlite, sqlite3, mbstring, intl, bcmath, zip, curl, redis
+          coverage: none
+
+      - name: Get Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      # The feature test renders app.blade.php, which uses @vite(...).
+      # That requires public/build/manifest.json, so the build must come first.
+      - name: Vite production build
+        run: npm run build
+
+      - name: Prepare environment
+        env:
+          # Service Redis diekspos pada 127.0.0.1:6379 di runner.
+          REDIS_HOST: 127.0.0.1
+          REDIS_PORT: '6379'
+          REDIS_CLIENT: phpredis
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Verify Redis is reachable
+        run: |
+          php -r 'exit(extension_loaded("redis") ? 0 : 1);' || {
+            echo "Ekstensi phpredis tidak tersedia" >&2; exit 1;
+          }
+          php -r '
+            $r = new Redis();
+            $r->connect(getenv("REDIS_HOST") ?: "127.0.0.1", (int) (getenv("REDIS_PORT") ?: 6379), 2.0);
+            echo "Redis PING: ", $r->ping(), PHP_EOL;
+          '
+
+      - name: Laravel Pint
+        run: composer format:check
+
+      - name: PHPStan
+        run: composer analyse
+
+      - name: PHPUnit
+        run: composer test
+
+  frontend:
+    name: Frontend — Oxlint, TypeScript, Vite build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Oxlint
+        run: npm run lint
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Vite production build
+        run: npm run build

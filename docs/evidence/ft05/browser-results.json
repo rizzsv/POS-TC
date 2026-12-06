@@ -1,0 +1,104 @@
+[
+  {
+    "scenario": "Login Owner",
+    "expected": "redirect ke /users",
+    "actual": "users",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Siapkan data induk",
+    "expected": "produk dibuat",
+    "actual": "302",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /purchases",
+    "expected": "200 halaman terbuka",
+    "actual": "200",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Saldo akun ditampilkan dari ledger",
+    "expected": "label memuat saldo",
+    "actual": "True",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Preview subtotal",
+    "expected": "10.000",
+    "actual": "Subtotal (preview)\n10.000\nOngkir\n500\nTotal (preview)\n10.500\nSimpan pembelian",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Preview total",
+    "expected": "10.500",
+    "actual": "Subtotal (preview)\n10.000\nOngkir\n500\nTotal (preview)\n10.500\nSimpan pembelian",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Simpan pembelian",
+    "expected": "3xx dari POST /purchases",
+    "actual": "302",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Ringkasan pembelian tampil",
+    "expected": "nomor dokumen PB-",
+    "actual": "Pembelian berhasil — PB-20261208-0003\n\n1 baris · subtotal 10.000 · ongkir 500 · total 10.500",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Ringkasan memuat total",
+    "expected": "10.500",
+    "actual": "Pembelian berhasil — PB-20261208-0003\n\n1 baris · subtotal 10.000 · ongkir 500 · total 10.500",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Pembelian tampil di daftar",
+    "expected": "nomor PB-20261208",
+    "actual": "Nomor\tTanggal\tSubtotal\tOngkir\tTotal\nPB-20261208-0003\t2026-12-08 00:00:00\t10.000\t500\t10.500\nPB-20261208-0002\t2026-12-08 00:00:00\t10.000\t500\t10.500\nPB-20261208-0001\t2026-12-08 00:00:00\t10.000\t500\t10.500",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Stok bertambah setelah pembelian",
+    "expected": "kuantitas 10",
+    "actual": "E2E-PUR-22B5C4\tProduk Beli 22B5C4\t10\t10.500\t1.050\tCukup\tKartu stok",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Nilai persediaan termasuk ongkir",
+    "expected": "10.500",
+    "actual": "E2E-PUR-22B5C4\tProduk Beli 22B5C4\t10\t10.500\t1.050\tCukup\tKartu stok",
+    "status": "PASS"
+  },
+  {
+    "scenario": "HPP per unit",
+    "expected": "1.050",
+    "actual": "E2E-PUR-22B5C4\tProduk Beli 22B5C4\t10\t10.500\t1.050\tCukup\tKartu stok",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Saldo akun berkurang satu kali",
+    "expected": "-10.500",
+    "actual": "A22B5C4 — Kas 22B5C4 (saldo -10.500)",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Tidak ada UI PO/invoice/utang",
+    "expected": "0 tombol",
+    "actual": "0",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /purchases tanpa login",
+    "expected": "redirect ke /login",
+    "actual": "login",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Tidak ada error JavaScript",
+    "expected": "0 pageerror",
+    "actual": "0",
+    "status": "PASS"
+  }
+]

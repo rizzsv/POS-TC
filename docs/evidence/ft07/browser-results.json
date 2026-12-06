@@ -1,0 +1,128 @@
+[
+  {
+    "scenario": "Login Owner",
+    "expected": "redirect ke /users",
+    "actual": "users",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Siapkan satuan uji",
+    "expected": "302 dari POST /units",
+    "actual": "302",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Siapkan produk uji",
+    "expected": "302 dari POST /products",
+    "actual": "302",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /inventory",
+    "expected": "200 halaman terbuka",
+    "actual": "200",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Lokasi terpilih otomatis",
+    "expected": "ada lokasi pada filter",
+    "actual": "a360f785-3272-4629-9d5a-4010951a5448",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Produk uji ditemukan lewat API halaman",
+    "expected": "id produk ada",
+    "actual": "01a24553-1ab6-7fdb-8a98-8db49aa07b82",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Inisialisasi saldo awal",
+    "expected": "tidak ada 4xx/5xx",
+    "actual": "status=0",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Saldo tampil di daftar",
+    "expected": "baris produk uji ada",
+    "actual": "rows=1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Kuantitas tampil",
+    "expected": "3",
+    "actual": "E2E-INV-3C9B3A Produk Persediaan 3C9B3A 3 100 33,33333333 Menipis Kartu stok",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Nilai persediaan tampil",
+    "expected": "100",
+    "actual": "E2E-INV-3C9B3A Produk Persediaan 3C9B3A 3 100 33,33333333 Menipis Kartu stok",
+    "status": "PASS"
+  },
+  {
+    "scenario": "HPP per unit tampil",
+    "expected": "33,33333333",
+    "actual": "E2E-INV-3C9B3A Produk Persediaan 3C9B3A 3 100 33,33333333 Menipis Kartu stok",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Status menipis terdeteksi (stok 3 <= minimum 5)",
+    "expected": "Menipis",
+    "actual": "E2E-INV-3C9B3A Produk Persediaan 3C9B3A 3 100 33,33333333 Menipis Kartu stok",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Kartu stok menampilkan mutasi",
+    "expected": "1 baris mutasi",
+    "actual": "rows=1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Jenis mutasi saldo awal",
+    "expected": "Saldo awal",
+    "actual": "Waktu\tJenis\tReferensi\tMasuk/Keluar\tNilai\tSaldo\n2026-12-05 08:30:06\tSaldo awal\topening:MAIN:E2E-INV-3C9B3A:UM8CKQ\t3\t100\t3",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Referensi sumber tercatat",
+    "expected": "opening:",
+    "actual": "Waktu\tJenis\tReferensi\tMasuk/Keluar\tNilai\tSaldo\n2026-12-05 08:30:06\tSaldo awal\topening:MAIN:E2E-INV-3C9B3A:UM8CKQ\t3\t100\t3",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Nilai mutasi dikirim sebagai string",
+    "expected": "tipe string",
+    "actual": "qty=str",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Presisi nilai dipertahankan",
+    "expected": "100.0000",
+    "actual": "100.0000",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Presisi HPP dipertahankan (skala 8)",
+    "expected": "33.33333333",
+    "actual": "33.33333333",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Tidak ada tombol adjustment/opname",
+    "expected": "0 tombol",
+    "actual": "0",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /inventory tanpa login",
+    "expected": "redirect ke /login",
+    "actual": "login",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Tidak ada error JavaScript",
+    "expected": "0 pageerror",
+    "actual": "0",
+    "status": "PASS"
+  }
+]
