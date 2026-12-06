@@ -16,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Kuantitas dan nilai bertanda: masuk positif, keluar negatif. Snapshot
  * `*_after` menyimpan saldo setelah mutasi agar kartu stok dapat dibaca
  * tanpa agregasi ulang.
+ *
+ * @property string $average_cost_after HPP berjalan setelah mutasi (cast `decimal:8`).
  */
 class StockMovement extends Model
 {

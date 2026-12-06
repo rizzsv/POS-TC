@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * aktif. Keduanya nilai tetap per satuan, bukan HPP.
  *
  * @property string $conversion_factor Faktor konversi ke satuan dasar (cast `decimal:6`).
+ * @property string $sale_price Harga jual aktif per satuan (cast `decimal:4`).
  */
 class ProductUnit extends Model
 {

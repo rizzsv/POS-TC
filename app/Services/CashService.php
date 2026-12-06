@@ -35,6 +35,40 @@ class CashService
 
     public const SOURCE_PURCHASE = 'purchase';
 
+    public const SOURCE_SALE = 'sale';
+
+    /**
+     * Mencatat penerimaan kas dari penjualan (FT-10).
+     *
+     * `source_id` menunjuk dokumen penjualan; unique index pada
+     * `cash_movements` mencegah satu penjualan mencatat penerimaan dua kali.
+     *
+     * Untuk pembayaran tunai, nilai yang dicatat adalah **kas bersih**
+     * (alokasi tunai), bukan uang yang diterima kasir: kembalian bukan
+     * penerimaan, sehingga tidak boleh menambah saldo.
+     */
+    public function recordSaleInflow(
+        User $actor,
+        Account $account,
+        string $saleId,
+        string $amount,
+        string $occurredAt,
+    ): CashMovement {
+        if ($account->business_id !== $actor->business_id) {
+            throw DomainException::crossBusiness();
+        }
+
+        return $this->record(
+            $actor,
+            $account,
+            CashMovement::DIRECTION_INBOUND,
+            self::SOURCE_SALE,
+            $saleId,
+            $amount,
+            $occurredAt,
+        );
+    }
+
     /**
      * Mencatat pembayaran pembelian sebagai kas keluar.
      *
