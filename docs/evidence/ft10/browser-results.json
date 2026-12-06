@@ -1,0 +1,152 @@
+[
+  {
+    "scenario": "Login Owner",
+    "expected": "redirect ke /users",
+    "actual": "users",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Siapkan produk dengan harga jual",
+    "expected": "produk dibuat",
+    "actual": "302",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Siapkan akun kas aktif",
+    "expected": "302 dari POST /accounts",
+    "actual": "302",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Siapkan metode pembayaran tunai",
+    "expected": "302 dari POST /payment-methods",
+    "actual": "302",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Produk uji ditemukan",
+    "expected": "id produk ada",
+    "actual": "01a248e0-8f6d-72f5-8472-d2fc986a8796",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Seed stok 10 satuan",
+    "expected": "tidak 4xx/5xx",
+    "actual": "status=0",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /pos",
+    "expected": "200 halaman kasir",
+    "actual": "200",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Metode pembayaran tunai tersedia",
+    "expected": ">= 1",
+    "actual": "3",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Keranjang kosong ditandai",
+    "expected": "pesan keranjang kosong",
+    "actual": "1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Pencarian menemukan produk",
+    "expected": "1 kartu produk",
+    "actual": "count=1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Produk masuk keranjang",
+    "expected": "tabel keranjang tampil",
+    "actual": "1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Total preview",
+    "expected": "2.000",
+    "actual": "2.000",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Kembalian preview",
+    "expected": "3.000",
+    "actual": "3.000",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Checkout tersimpan",
+    "expected": "redirect ke struk",
+    "actual": "sales",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Nomor transaksi tampil",
+    "expected": "SJ-",
+    "actual": "SJ-20261206-0002",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Total di struk",
+    "expected": "2.000",
+    "actual": "2.000",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Kembalian di struk",
+    "expected": "3.000",
+    "actual": "3.000",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Uang diterima di struk",
+    "expected": "5.000",
+    "actual": "5.000",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Barang dan satuan di struk",
+    "expected": "SKU + nama satuan",
+    "actual": "Barang Satuan Jumlah Harga Total\n\nE2E-POS-73EBE0\nProduk POS 73EBE0 Satuan 73EBE0 2 1.000 2.000",
+    "status": "PASS"
+  },
+  {
+    "scenario": "HPP tidak bocor ke struk",
+    "expected": "tidak ada kata hpp/1000 sebagai HPP",
+    "actual": "bersih",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Stok berkurang setelah penjualan",
+    "expected": "kuantitas 8",
+    "actual": "E2E-POS-73EBE0\tProduk POS 73EBE0\t8\t8.000\t1.000\tCukup\tKartu stok",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Histori memuat transaksi",
+    "expected": "SJ-20261206-0002",
+    "actual": "Nomor\tTanggal\tTotal\tKembalian\tAksi\nSJ-20261206-0002\t2026-12-06 00:00:00\t2.000\t3.000\tStruk\nSJ-20261206-0001\t2026-12-06 00:00:00\t2.000\t3.000\tStruk",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Pencarian histori berhasil",
+    "expected": "1 baris",
+    "actual": "1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /pos tanpa login",
+    "expected": "redirect ke /login",
+    "actual": "login",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Tidak ada error JavaScript",
+    "expected": "0 pageerror",
+    "actual": "0",
+    "status": "PASS"
+  }
+]

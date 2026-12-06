@@ -8,6 +8,7 @@ use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PurchaseController;
+use App\Http\Controllers\SaleController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\UnitController;
 use App\Http\Controllers\UserController;
@@ -134,5 +135,16 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::middleware('permission:purchases.manage')->group(function () {
         Route::get('/purchases', [PurchaseController::class, 'index'])->name('purchases.index');
         Route::post('/purchases', [PurchaseController::class, 'store'])->name('purchases.store');
+    });
+
+    // FT-10: penjualan POS. Otorisasi `sales.manage`, permission yang disetujui
+    // Owner mengikuti pola `purchases.manage` FT-05.
+    Route::middleware('permission:sales.manage')->group(function () {
+        Route::get('/pos', [SaleController::class, 'index'])->name('sales.index');
+        Route::post('/pos', [SaleController::class, 'store'])->name('sales.store');
+        Route::get('/pos/sales', [SaleController::class, 'history'])->name('sales.history');
+        // Struk harus dapat dibuka kasir lain yang berizin, jadi tidak dibatasi
+        // pada pembuat transaksi; business scope tetap ditegakkan di controller.
+        Route::get('/pos/sales/{sale}', [SaleController::class, 'show'])->name('sales.show');
     });
 });
