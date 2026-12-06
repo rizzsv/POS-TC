@@ -496,12 +496,12 @@ class InventoryService
      * @param  array<int, array{product_id: string, quantity: string|int|float, physical_date: string}>  $lines
      * @return array<int, StockMovement>
      */
-    public function postIssue(User $actor, Location $location, array $lines): array
+    public function postIssue(User $actor, Location $location, array $lines, ?string $sourceReference = null): array
     {
         $this->assertLocationInScope($actor, $location);
 
         return $this->withDeadlockRetry(fn (): array => DB::transaction(
-            fn (): array => $this->postLines($actor, $location, $lines, StockMovement::TYPE_ISSUE),
+            fn (): array => $this->postLines($actor, $location, $lines, StockMovement::TYPE_ISSUE, $sourceReference),
         ));
     }
 
