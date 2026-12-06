@@ -37,6 +37,39 @@ class CashService
 
     public const SOURCE_SALE = 'sale';
 
+    public const SOURCE_EXPENSE = 'expense';
+
+    /**
+     * Mencatat pengeluaran biaya operasional (FT-15).
+     *
+     * `source_id` menunjuk dokumen biaya; unique index pada `cash_movements`
+     * mencegah satu biaya mengurangi kas dua kali.
+     *
+     * Keputusan Owner: saldo akun **boleh** menjadi negatif. Tidak ada
+     * pemeriksaan dana cukup di sini, konsisten dengan pembelian FT-05.
+     */
+    public function recordExpenseOutflow(
+        User $actor,
+        Account $account,
+        string $expenseId,
+        string $amount,
+        string $occurredAt,
+    ): CashMovement {
+        if ($account->business_id !== $actor->business_id) {
+            throw DomainException::crossBusiness();
+        }
+
+        return $this->record(
+            $actor,
+            $account,
+            CashMovement::DIRECTION_OUTBOUND,
+            self::SOURCE_EXPENSE,
+            $expenseId,
+            $amount,
+            $occurredAt,
+        );
+    }
+
     /**
      * Mencatat penerimaan kas dari penjualan (FT-10).
      *

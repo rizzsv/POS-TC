@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ExpenseCategoryController;
+use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\ProductController;
@@ -146,5 +147,13 @@ Route::middleware(['auth', 'active'])->group(function () {
         // Struk harus dapat dibuka kasir lain yang berizin, jadi tidak dibatasi
         // pada pembuat transaksi; business scope tetap ditegakkan di controller.
         Route::get('/pos/sales/{sale}', [SaleController::class, 'show'])->name('sales.show');
+    });
+
+    // FT-15: biaya operasional. Otorisasi `expenses.manage`, permission yang
+    // disetujui Owner mengikuti pola purchases.manage dan sales.manage.
+    Route::middleware('permission:expenses.manage')->group(function () {
+        Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
+        Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');
+        Route::get('/expenses/{expense}', [ExpenseController::class, 'show'])->name('expenses.show');
     });
 });

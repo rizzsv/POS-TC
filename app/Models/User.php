@@ -39,6 +39,9 @@ class User extends Authenticatable
         return 'password_hash';
     }
 
+    /**
+     * @return BelongsTo<Business, $this>
+     */
     public function business(): BelongsTo
     {
         return $this->belongsTo(Business::class);

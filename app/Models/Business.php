@@ -7,6 +7,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
+/**
+ * @property string $timezone Zona waktu bisnis, dipakai untuk menentukan "hari ini".
+ */
 class Business extends Model
 {
     use HasFactory, HasUuids, SoftDeletes;

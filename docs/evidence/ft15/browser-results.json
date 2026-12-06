@@ -1,0 +1,98 @@
+[
+  {
+    "scenario": "Login Owner",
+    "expected": "redirect ke /users",
+    "actual": "users",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Siapkan kategori biaya",
+    "expected": "302",
+    "actual": "302",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Siapkan akun kas",
+    "expected": "302",
+    "actual": "302",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /expenses",
+    "expected": "200 halaman terbuka",
+    "actual": "200",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Panel saldo akun tampil",
+    "expected": "panel ada",
+    "actual": "1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Tanggal default hari ini",
+    "expected": "terisi",
+    "actual": "2026-12-06",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Simpan biaya",
+    "expected": "302 dari POST /expenses",
+    "actual": "302",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Biaya tampil di histori",
+    "expected": "nomor BY-",
+    "actual": "Nomor\tTanggal\tKeterangan\tNominal\tAksi\nBY-20261206-0005\t2026-12-06 00:00:00\tBayar listrik 7D12B3\t10.000\tDetail\nBY-20261206-0004\t2026-12-06 00:00:00\tUji masa depan B52F7E\t5.000\tDetail\nBY-20261206-0003\t2026-12-06 00:00:00\tBayar listrik B52F7E\t10.000\tDet",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Nominal benar di histori",
+    "expected": "10.000",
+    "actual": "Nomor\tTanggal\tKeterangan\tNominal\tAksi\nBY-20261206-0005\t2026-12-06 00:00:00\tBayar listrik 7D12B3\t10.000\tDetail\nBY-20261206-0004\t2026-12-06 00:00:00\tUji masa depan B52F7E\t5.000\tDetail\nBY-20261206-0003\t2026-12-06 00:00:00\tBayar listrik B52F7E\t10.000\tDet",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Saldo akun turun dari ledger",
+    "expected": "-10.000",
+    "actual": "-10.000",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Saldo negatif ditandai",
+    "expected": "kelas destructive",
+    "actual": "tabular-nums text-destructive",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Halaman detail biaya",
+    "expected": "nomor BY-",
+    "actual": "BY-20261206-0005",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Nominal di detail",
+    "expected": "10.000",
+    "actual": "10.000",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Tanggal masa depan ditolak",
+    "expected": "pesan validasi",
+    "actual": "messages=1",
+    "status": "PASS"
+  },
+  {
+    "scenario": "GET /expenses tanpa login",
+    "expected": "redirect ke /login",
+    "actual": "login",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Tidak ada error JavaScript",
+    "expected": "0 pageerror",
+    "actual": "0",
+    "status": "PASS"
+  }
+]
