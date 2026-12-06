@@ -1,6 +1,8 @@
 # PENUNDAAN FT-03/FT-04 — ITEM YANG BELUM DAPAT DISELESAIKAN
 
-> Status: **DITUNDA**, menunggu modul transaksi (FT-05/FT-10/FT-15).
+> Status: **DITUNDA** saat dokumen ini dibuat (2026-12-05), menunggu modul
+> transaksi. Per 2026-12-09 D5 dan D6 sudah terpenuhi — lihat catatan status
+> terkini pada masing-masing bagian. D1–D4 masih menunggu modul transaksi.
 > Dokumen ini tidak mengklaim DONE. Item di bawah tidak dihitung PASS.
 > Tanggal: 2026-12-05. Branch: `feature/FT-03-master-partner-reference`.
 
@@ -69,6 +71,13 @@ dan tidak dapat diubah langsung dari halaman master akun.
 **Dampak.** Halaman Kas & Bank saat ini hanya mengelola identitas akun; belum
 menampilkan saldo. Itu sesuai Handbook, bukan kekurangan implementasi.
 
+**Status terkini (2026-12-09).** Pemicu sudah terpenuhi: `cash_movements`
+dibuat oleh FT-05 dan halaman biaya FT-15 menampilkan saldo per akun yang
+diturunkan dari ledger, termasuk saldo negatif. Test `ExpenseServiceTest`
+membuktikan saldo = mutasi masuk − mutasi keluar. Item ini **tidak lagi
+menunggu modul transaksi**; status penuhnya ada di
+`docs/reports/FT10_FT15_STATUS.md`.
+
 ## D6 — Snapshot harga pada transaksi (FT-04)
 
 **Alasan teknis.** FT-04 hanya menyediakan satu harga jual aktif per satuan
@@ -87,6 +96,13 @@ posting.
 **Dampak.** Tanpa modul transaksi, belum ada tempat menulis snapshot. Harga
 aktif sendiri sudah nilai tetap per satuan, jadi tidak ada risiko
 pembulatan atau fluktuasi di master.
+
+**Status terkini (2026-12-09).** Pemicu sudah terpenuhi: FT-10 membuat
+`sale_items` dengan `unit_price_snapshot` dan `hpp_unit_cost_snapshot`.
+Test `SaleServiceTest::test_packaging_sale_uses_base_quantity_and_freezes_snapshot`
+membuktikan snapshot harga dan HPP tidak berubah oleh pembelian berikutnya.
+Item ini **tidak lagi menunggu modul transaksi**; status penuhnya ada di
+`docs/reports/FT10_FT15_STATUS.md`.
 
 ## Yang TIDAK ditunda
 
