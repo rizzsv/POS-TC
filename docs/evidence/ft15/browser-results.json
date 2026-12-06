@@ -44,13 +44,13 @@
   {
     "scenario": "Biaya tampil di histori",
     "expected": "nomor BY-",
-    "actual": "Nomor\tTanggal\tKeterangan\tNominal\tAksi\nBY-20261206-0001\t2026-12-06 00:00:00\tBayar listrik 4541B7\t10.000\tDetail",
+    "actual": "Nomor\tTanggal\tKeterangan\tNominal\tAksi\nBY-20261206-0001\t2026-12-06 00:00:00\tBayar listrik A7DD75\t10.000\tDetail",
     "status": "PASS"
   },
   {
     "scenario": "Nominal benar di histori",
     "expected": "10.000",
-    "actual": "Nomor\tTanggal\tKeterangan\tNominal\tAksi\nBY-20261206-0001\t2026-12-06 00:00:00\tBayar listrik 4541B7\t10.000\tDetail",
+    "actual": "Nomor\tTanggal\tKeterangan\tNominal\tAksi\nBY-20261206-0001\t2026-12-06 00:00:00\tBayar listrik A7DD75\t10.000\tDetail",
     "status": "PASS"
   },
   {

@@ -26,7 +26,7 @@
   {
     "scenario": "Produk uji ditemukan",
     "expected": "id produk ada",
-    "actual": "01a2494a-d4a5-7102-a320-7029044e925e",
+    "actual": "01a24996-e856-7ba9-9d9b-6f4d1ee184c0",
     "status": "PASS"
   },
   {
@@ -104,7 +104,7 @@
   {
     "scenario": "Nomor transaksi tampil",
     "expected": "SJ-",
-    "actual": "SJ-20261206-0003",
+    "actual": "SJ-20261206-0001",
     "status": "PASS"
   },
   {
@@ -128,7 +128,7 @@
   {
     "scenario": "Barang dan satuan di struk",
     "expected": "SKU + nama satuan",
-    "actual": "Barang Satuan Jumlah Harga Total\n\nE2E-POS-021B1E\nProduk POS 021B1E Satuan 021B1E 2 1.000 2.000",
+    "actual": "Barang Satuan Jumlah Harga Total\n\nE2E-POS-595886\nProduk POS 595886 Satuan 595886 2 1.000 2.000",
     "status": "PASS"
   },
   {
@@ -140,13 +140,13 @@
   {
     "scenario": "Stok berkurang setelah penjualan",
     "expected": "kuantitas 8",
-    "actual": "E2E-POS-021B1E\tProduk POS 021B1E\t8\t8.000\t1.000\tCukup\tKartu stok",
+    "actual": "E2E-POS-595886\tProduk POS 595886\t8\t8.000\t1.000\tCukup\tKartu stok",
     "status": "PASS"
   },
   {
     "scenario": "Histori memuat transaksi",
-    "expected": "SJ-20261206-0003",
-    "actual": "Nomor\tTanggal\tTotal\tKembalian\tAksi\nSJ-20261206-0003\t2026-12-06 00:00:00\t2.000\t800\tStruk\nSJ-20261206-0002\t2026-12-06 00:00:00\t2.000\t800\tStruk\nSJ-20261206-0001\t2026-12-06 00:00:00\t1.000\t0\tStruk",
+    "expected": "SJ-20261206-0001",
+    "actual": "Nomor\tTanggal\tTotal\tKembalian\tAksi\nSJ-20261206-0001\t2026-12-06 00:00:00\t2.000\t800\tStruk",
     "status": "PASS"
   },
   {

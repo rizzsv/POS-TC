@@ -38,14 +38,12 @@ Konsekuensi yang berlaku:
 - FR-PUR-011 tetap tidak dikerjakan. Mengaktifkan kembali fitur koreksi valuasi
   memerlukan keputusan scope baru.
 
-## Follow-up sebelum operasional
+## Follow-up
 
-Item berikut **belum diuji** dan tidak diklaim lulus.
-
-| # | Item | Alasan belum diuji | Pemicu |
+| # | Item | Status | Bukti / alasan |
 | --- | --- | --- | --- |
-| F1 | Concurrency **lebih dari dua proses** pada satu produk | Pengujian yang dijalankan memakai dua proses bersamaan. Skala lebih tinggi belum dijalankan. | Sebelum operasional, atau saat volume checkout meningkat |
-| F2 | Cetak struk ke **printer fisik** | Verifikasi hanya pada CSS `@media print` di browser; perangkat keras belum diuji | UAT perangkat |
+| F1 | Concurrency **lebih dari dua proses** pada satu produk | **PASS** (2026-12-09) | `tests/Concurrency/SaleStressConcurrencyTest.php` — 9 test, 21 assertions. 3/5/10 proses pada stok terbatas, stok cukup, dan kunci idempotency sama. Detail: `docs/reports/F1_CONCURRENCY_STRESS.md` |
+| F2 | Cetak struk ke **printer fisik** | **BLOCKED — HARDWARE UNAVAILABLE** | Tidak ada printer fisik terpasang (hanya *Microsoft Print to PDF* dan *OneNote*). Prosedur uji manual: `docs/reports/F2_PRINTER_TEST_PROCEDURE.md` |
 
 Catatan tambahan dari laporan implementasi:
 
@@ -56,15 +54,22 @@ Catatan tambahan dari laporan implementasi:
 
 ## Risiko yang masih terbuka
 
-1. **F1** — perilaku pada beban checkout tinggi belum terbukti. Locking per
-   baris saldo sudah ada dan diuji pada dua proses, tetapi belum pada skala
-   lebih besar.
-2. **F2** — format struk pada printer belum diketahui; hanya tampilan browser
-   yang terverifikasi.
+1. **F2** — format struk pada printer fisik belum diketahui; hanya tampilan
+   browser yang terverifikasi. Uji cetak menunggu perangkat keras.
 3. **Saldo akun boleh negatif** adalah keputusan Owner yang konsisten antara
    FT-05 dan FT-15. Bukan cacat, tetapi perlu diketahui saat operasional.
 4. **Pembelian dan biaya tidak memblokir saldo kurang.** Tidak ada validasi
    dana cukup di seluruh jalur kas; keputusan Owner, bukan kelalaian.
+
+## Status tahap (2026-12-09)
+
+| Tahap | Status | Keterangan |
+| --- | --- | --- |
+| FEATURE APPROVED | **YA** | FT-10 dan FT-15 disetujui Owner |
+| QUALITY GATES PASSED | **YA** | 354 test PostgreSQL (1162 assertions), 101 SQLite, browser FT-10 28/28, FT-15 16/16, Pint, PHPStan, TypeScript, oxlint, build |
+| OPERATIONAL VERIFICATION COMPLETE | **BELUM** | F2 printer fisik masih BLOCKED |
+| GIT INTEGRATED | dilihat pada commit merge di bawah | |
+| PRODUCTION DEPLOYED | **NOT DEPLOYED** | Belum ada deployment |
 
 ## Dokumen ini tidak mengubah
 
