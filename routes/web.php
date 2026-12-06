@@ -7,6 +7,7 @@ use App\Http\Controllers\ExpenseCategoryController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\UnitController;
 use App\Http\Controllers\UserController;
@@ -126,4 +127,12 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/inventory/opening', [InventoryController::class, 'storeOpening'])
         ->middleware('permission:products.update')
         ->name('inventory.opening.store');
+
+    // FT-05: pembelian satu langkah. Otorisasi memakai `purchases.manage`,
+    // permission yang disetujui Owner sebagai pengecualian RBAC Handbook v2.0
+    // karena tidak ada permission lama yang semantiknya sah untuk pembelian.
+    Route::middleware('permission:purchases.manage')->group(function () {
+        Route::get('/purchases', [PurchaseController::class, 'index'])->name('purchases.index');
+        Route::post('/purchases', [PurchaseController::class, 'store'])->name('purchases.store');
+    });
 });

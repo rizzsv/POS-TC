@@ -151,8 +151,13 @@ class InventoryService
      * @param  array<int, array{product_id: string, quantity: string|int|float, inventory_value?: string|int|float, physical_date: string}>  $lines
      * @return array<int, StockMovement>
      */
-    private function postLines(User $actor, Location $location, array $lines, string $movementType): array
-    {
+    private function postLines(
+        User $actor,
+        Location $location,
+        array $lines,
+        string $movementType,
+        ?string $sourceReference = null,
+    ): array {
         usort($lines, static fn (array $a, array $b): int => $a['product_id'] <=> $b['product_id']);
 
         $isOutgoing = $movementType === StockMovement::TYPE_ISSUE;
@@ -238,7 +243,12 @@ class InventoryService
             // HPP berjalan selalu diturunkan dari nilai persediaan otoritatif,
             // tidak pernah dihitung ulang dari HPP sebelumnya yang sudah dibulatkan.
             $newCost = InventoryMath::averageCost($newValue, $newQty);
-            $sourceReference = $this->sourceReference($movementType, $actor, $location, $product->sku);
+            // I8: mutasi wajib menunjuk dokumen sumber. Pembelian mengirimkan
+            // nomor dokumennya; tanpa dokumen (opening/issue) dipakai label
+            // internal yang eksplisit, bukan penyamar dokumen transaksi.
+            $sourceReference = $sourceReference !== null
+                ? $sourceReference.':'.$product->sku
+                : $this->sourceReference($movementType, $actor, $location, $product->sku);
 
             $movement = StockMovement::query()->create([
                 'id' => (string) Str::orderedUuid(),
@@ -468,12 +478,12 @@ class InventoryService
      * @param  array<int, array{product_id: string, quantity: string|int|float, inventory_value: string|int|float, physical_date: string}>  $lines
      * @return array<int, StockMovement>
      */
-    public function postReceipt(User $actor, Location $location, array $lines): array
+    public function postReceipt(User $actor, Location $location, array $lines, ?string $sourceReference = null): array
     {
         $this->assertLocationInScope($actor, $location);
 
         return $this->withDeadlockRetry(fn (): array => DB::transaction(
-            fn (): array => $this->postLines($actor, $location, $lines, StockMovement::TYPE_RECEIPT),
+            fn (): array => $this->postLines($actor, $location, $lines, StockMovement::TYPE_RECEIPT, $sourceReference),
         ));
     }
 
