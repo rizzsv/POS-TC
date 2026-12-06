@@ -67,9 +67,24 @@ Catatan tambahan dari laporan implementasi:
 | --- | --- | --- |
 | FEATURE APPROVED | **YA** | FT-10 dan FT-15 disetujui Owner |
 | QUALITY GATES PASSED | **YA** | 354 test PostgreSQL (1162 assertions), 101 SQLite, browser FT-10 28/28, FT-15 16/16, Pint, PHPStan, TypeScript, oxlint, build |
-| OPERATIONAL VERIFICATION COMPLETE | **BELUM** | F2 printer fisik masih BLOCKED |
-| GIT INTEGRATED | dilihat pada commit merge di bawah | |
+| OPERATIONAL VERIFICATION COMPLETE | **BELUM** | F2 printer fisik masih BLOCKED — hardware unavailable |
+| GIT INTEGRATED | **YA** | Feature `f71a3dd` → merge `4adda72` di `origin/development` |
 | PRODUCTION DEPLOYED | **NOT DEPLOYED** | Belum ada deployment |
+
+## Jejak Git
+
+| Item | Nilai |
+| --- | --- |
+| Branch fitur | `feature/FT-15-expense-cash-movement` |
+| Commit terakhir fitur | `f71a3dd58252b2bab8e86098d2ddac6d2ed0e9b6` |
+| Remote branch fitur | `origin/feature/FT-15-expense-cash-movement` = `f71a3dd` |
+| Merge ke development | `4adda72beba4a53a3cecb28fce90c2c34e88fb6b` |
+| `origin/development` | `4adda72` (sinkron dengan lokal) |
+| `main` | `864f77b` — **tidak berubah** |
+
+Merge memakai merge normal `--no-ff`, tanpa force push. Karena FT-05 belum
+pernah di-push ke remote, push development ini sekaligus membawa merge FT-05
+(`bfdadb8`), yang memang menjadi dependency FT-10 dan FT-15.
 
 ## Dokumen ini tidak mengubah
 
