@@ -44,13 +44,13 @@
   {
     "scenario": "Biaya tampil di histori",
     "expected": "nomor BY-",
-    "actual": "Nomor\tTanggal\tKeterangan\tNominal\tAksi\nBY-20261206-0005\t2026-12-06 00:00:00\tBayar listrik 7D12B3\t10.000\tDetail\nBY-20261206-0004\t2026-12-06 00:00:00\tUji masa depan B52F7E\t5.000\tDetail\nBY-20261206-0003\t2026-12-06 00:00:00\tBayar listrik B52F7E\t10.000\tDet",
+    "actual": "Nomor\tTanggal\tKeterangan\tNominal\tAksi\nBY-20261206-0001\t2026-12-06 00:00:00\tBayar listrik 4541B7\t10.000\tDetail",
     "status": "PASS"
   },
   {
     "scenario": "Nominal benar di histori",
     "expected": "10.000",
-    "actual": "Nomor\tTanggal\tKeterangan\tNominal\tAksi\nBY-20261206-0005\t2026-12-06 00:00:00\tBayar listrik 7D12B3\t10.000\tDetail\nBY-20261206-0004\t2026-12-06 00:00:00\tUji masa depan B52F7E\t5.000\tDetail\nBY-20261206-0003\t2026-12-06 00:00:00\tBayar listrik B52F7E\t10.000\tDet",
+    "actual": "Nomor\tTanggal\tKeterangan\tNominal\tAksi\nBY-20261206-0001\t2026-12-06 00:00:00\tBayar listrik 4541B7\t10.000\tDetail",
     "status": "PASS"
   },
   {
@@ -68,7 +68,7 @@
   {
     "scenario": "Halaman detail biaya",
     "expected": "nomor BY-",
-    "actual": "BY-20261206-0005",
+    "actual": "BY-20261206-0001",
     "status": "PASS"
   },
   {

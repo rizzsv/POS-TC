@@ -454,16 +454,37 @@ class SaleService
      * Nilai yang dicatat adalah alokasi per metode (kas bersih), bukan uang
      * diterima. Kembalian tidak pernah menambah saldo.
      *
+     * Alokasi ke akun yang sama digabung menjadi satu mutasi. Ledger memiliki
+     * unique index `(business_id, account_id, source_type, source_id)` untuk
+     * mencegah satu dokumen mencatat penerimaan dua kali; tanpa penggabungan,
+     * penjualan campuran ke satu akun (mis. tunai + QRIS ke kas yang sama)
+     * akan ditolak sebagai duplikat padahal sah. Jumlah yang dicatat tetap
+     * sama: total alokasi ke akun tersebut.
+     *
      * @param  array<int, array<string, mixed>>  $rows
      */
     private function recordCash(User $actor, Sale $sale, array $rows, string $date): void
     {
+        /** @var array<string, array{account: Account, amount: BigDecimal}> $byAccount */
+        $byAccount = [];
+
         foreach ($rows as $row) {
+            /** @var Account $account */
+            $account = $row['account'];
+            $key = (string) $account->getKey();
+
+            $byAccount[$key] ??= ['account' => $account, 'amount' => InventoryMath::value('0')];
+            $byAccount[$key]['amount'] = InventoryMath::value(
+                $byAccount[$key]['amount']->plus($row['amount']),
+            );
+        }
+
+        foreach ($byAccount as $entry) {
             $this->cash->recordSaleInflow(
                 $actor,
-                $row['account'],
+                $entry['account'],
                 (string) $sale->getKey(),
-                (string) $row['amount'],
+                (string) $entry['amount'],
                 $date,
             );
         }

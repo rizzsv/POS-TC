@@ -12,21 +12,21 @@
     "status": "PASS"
   },
   {
-    "scenario": "Siapkan akun kas aktif",
+    "scenario": "Siapkan akun kas dan bank",
     "expected": "302 dari POST /accounts",
     "actual": "302",
     "status": "PASS"
   },
   {
-    "scenario": "Siapkan metode pembayaran tunai",
-    "expected": "302 dari POST /payment-methods",
+    "scenario": "Siapkan metode tunai dan QRIS",
+    "expected": "302",
     "actual": "302",
     "status": "PASS"
   },
   {
     "scenario": "Produk uji ditemukan",
     "expected": "id produk ada",
-    "actual": "01a248e0-8f6d-72f5-8472-d2fc986a8796",
+    "actual": "01a2494a-d4a5-7102-a320-7029044e925e",
     "status": "PASS"
   },
   {
@@ -42,9 +42,15 @@
     "status": "PASS"
   },
   {
-    "scenario": "Metode pembayaran tunai tersedia",
+    "scenario": "Metode tunai tersedia",
     "expected": ">= 1",
-    "actual": "3",
+    "actual": "True",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Metode QRIS tersedia",
+    "expected": ">= 1",
+    "actual": "True",
     "status": "PASS"
   },
   {
@@ -72,9 +78,21 @@
     "status": "PASS"
   },
   {
-    "scenario": "Kembalian preview",
-    "expected": "3.000",
-    "actual": "3.000",
+    "scenario": "Kembalian preview campuran",
+    "expected": "800",
+    "actual": "800",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Baris pembayaran menjadi dua",
+    "expected": "2 baris",
+    "actual": "2",
+    "status": "PASS"
+  },
+  {
+    "scenario": "Kembalian bukan dari QRIS",
+    "expected": "hanya tunai",
+    "actual": "True",
     "status": "PASS"
   },
   {
@@ -86,7 +104,7 @@
   {
     "scenario": "Nomor transaksi tampil",
     "expected": "SJ-",
-    "actual": "SJ-20261206-0002",
+    "actual": "SJ-20261206-0003",
     "status": "PASS"
   },
   {
@@ -97,20 +115,20 @@
   },
   {
     "scenario": "Kembalian di struk",
-    "expected": "3.000",
-    "actual": "3.000",
+    "expected": "800",
+    "actual": "800",
     "status": "PASS"
   },
   {
     "scenario": "Uang diterima di struk",
-    "expected": "5.000",
-    "actual": "5.000",
+    "expected": "2.000",
+    "actual": "2.000",
     "status": "PASS"
   },
   {
     "scenario": "Barang dan satuan di struk",
     "expected": "SKU + nama satuan",
-    "actual": "Barang Satuan Jumlah Harga Total\n\nE2E-POS-73EBE0\nProduk POS 73EBE0 Satuan 73EBE0 2 1.000 2.000",
+    "actual": "Barang Satuan Jumlah Harga Total\n\nE2E-POS-021B1E\nProduk POS 021B1E Satuan 021B1E 2 1.000 2.000",
     "status": "PASS"
   },
   {
@@ -122,13 +140,13 @@
   {
     "scenario": "Stok berkurang setelah penjualan",
     "expected": "kuantitas 8",
-    "actual": "E2E-POS-73EBE0\tProduk POS 73EBE0\t8\t8.000\t1.000\tCukup\tKartu stok",
+    "actual": "E2E-POS-021B1E\tProduk POS 021B1E\t8\t8.000\t1.000\tCukup\tKartu stok",
     "status": "PASS"
   },
   {
     "scenario": "Histori memuat transaksi",
-    "expected": "SJ-20261206-0002",
-    "actual": "Nomor\tTanggal\tTotal\tKembalian\tAksi\nSJ-20261206-0002\t2026-12-06 00:00:00\t2.000\t3.000\tStruk\nSJ-20261206-0001\t2026-12-06 00:00:00\t2.000\t3.000\tStruk",
+    "expected": "SJ-20261206-0003",
+    "actual": "Nomor\tTanggal\tTotal\tKembalian\tAksi\nSJ-20261206-0003\t2026-12-06 00:00:00\t2.000\t800\tStruk\nSJ-20261206-0002\t2026-12-06 00:00:00\t2.000\t800\tStruk\nSJ-20261206-0001\t2026-12-06 00:00:00\t1.000\t0\tStruk",
     "status": "PASS"
   },
   {

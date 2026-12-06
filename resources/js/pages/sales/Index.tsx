@@ -61,12 +61,33 @@ function newIdempotencyKey(): string {
     return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+/**
+ * Satu baris alokasi pembayaran. `cash_received` hanya dipakai untuk tunai:
+ * itulah satu-satunya sumber kembalian. Uang tunai diterima selalu dibatasi
+ * minimal sebesar alokasi tunai, bukan total belanja.
+ */
+type PaymentLine = {
+    payment_method_id: string;
+    account_id: string;
+    amount: string;
+    cash_received: string;
+};
+
+function emptyPaymentRow(): PaymentLine {
+    return { payment_method_id: '', account_id: '', amount: '', cash_received: '' };
+}
+
+/** Angka dari input teks; nilai tidak valid dianggap nol untuk preview. */
+function rowNumber(value: string): number {
+    const n = Number(value.replace(',', '.'));
+
+    return Number.isFinite(n) ? n : 0;
+}
+
 export default function SalesIndex({ locations, catalog, paymentMethods, accounts, recent }: Props) {
     const [search, setSearch] = useState('');
     const [cart, setCart] = useState<CartLine[]>([]);
     const initialKey = useMemo(() => newIdempotencyKey(), []);
-
-    const cashMethod = paymentMethods.find((m) => m.is_cash);
 
     const { data, setData, processing, errors, reset } = useForm({
         location_id: locations[0]?.id ?? '',
@@ -81,9 +102,9 @@ export default function SalesIndex({ locations, catalog, paymentMethods, account
         }[],
     });
 
-    // Pembayaran tunggal tunai: cukup isi diterima dan kembalian otomatis.
-    const [cashAccountId, setCashAccountId] = useState(accounts[0]?.id ?? '');
-    const [cashReceived, setCashReceived] = useState('');
+    // Baris pembayaran. Satu transaksi boleh memakai beberapa metode; alokasi
+    // harus berjumlah tepat sama dengan total penjualan.
+    const [paymentRows, setPaymentRows] = useState<PaymentLine[]>([emptyPaymentRow()]);
 
     const byId = useMemo(() => {
         const map = new Map<string, CatalogRow>();
@@ -118,8 +139,42 @@ export default function SalesIndex({ locations, catalog, paymentMethods, account
         return sum + qty * Number(row.sale_price);
     }, 0);
 
-    const received = Number(cashReceived.replace(',', '.'));
-    const change = Number.isFinite(received) ? received - total : 0;
+    const methodById = useMemo(() => {
+        const map = new Map<string, MethodRow>();
+
+        for (const m of paymentMethods) {
+            map.set(m.id, m);
+        }
+
+        return map;
+    }, [paymentMethods]);
+
+    // Alokasi total dan kembalian dihitung dari baris pembayaran: kembalian
+    // hanya berasal dari tunai, dan hanya sebesar kelebihan uang diterima
+    // atas alokasi tunai itu sendiri.
+    const allocated = paymentRows.reduce((sum, row) => sum + rowNumber(row.amount), 0);
+    const change = paymentRows.reduce((sum, row) => {
+        const method = methodById.get(row.payment_method_id);
+
+        if (!method?.is_cash) {
+            return sum;
+        }
+
+        return sum + Math.max(rowNumber(row.cash_received) - rowNumber(row.amount), 0);
+    }, 0);
+    const remaining = total - allocated;
+
+    const updatePayment = (index: number, patch: Partial<PaymentLine>) => {
+        setPaymentRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+    };
+
+    const addPaymentRow = () => {
+        setPaymentRows((prev) => [...prev, emptyPaymentRow()]);
+    };
+
+    const removePaymentRow = (index: number) => {
+        setPaymentRows((prev) => (prev.length === 1 ? [emptyPaymentRow()] : prev.filter((_, i) => i !== index)));
+    };
 
     const addToCart = (row: CatalogRow) => {
         setCart((prev) => {
@@ -159,17 +214,33 @@ export default function SalesIndex({ locations, catalog, paymentMethods, account
             unit_price: byId.get(line.product_unit_id)?.sale_price ?? '0',
         }));
 
-        const payments =
-            cashMethod && cashAccountId
-                ? [
-                      {
-                          payment_method_id: cashMethod.id,
-                          account_id: cashAccountId,
-                          amount: total.toFixed(4),
-                          cash_received: (Number.isFinite(received) ? received : total).toFixed(4),
-                      },
-                  ]
-                : [];
+        // Hanya baris yang terisi yang dikirim. Backend menghitung ulang
+        // alokasi, memvalidasi total, dan menolak bila tidak cocok.
+        const payments = paymentRows
+            .filter((row) => row.payment_method_id !== '' && row.account_id !== '' && row.amount !== '')
+            .map((row) => {
+                const method = methodById.get(row.payment_method_id);
+                const payload: {
+                    payment_method_id: string;
+                    account_id: string;
+                    amount: string;
+                    cash_received?: string;
+                } = {
+                    payment_method_id: row.payment_method_id,
+                    account_id: row.account_id,
+                    amount: rowNumber(row.amount).toFixed(4),
+                };
+
+                if (method?.is_cash) {
+                    // Tunai selalu mengirim uang diterima; bila kosong, anggap
+                    // uang pas sebesar alokasi.
+                    const receivedValue = row.cash_received === '' ? rowNumber(row.amount) : rowNumber(row.cash_received);
+
+                    payload.cash_received = receivedValue.toFixed(4);
+                }
+
+                return payload;
+            });
 
         router.post(
             '/pos',
@@ -178,7 +249,7 @@ export default function SalesIndex({ locations, catalog, paymentMethods, account
                 preserveScroll: true,
                 onSuccess: () => {
                     setCart([]);
-                    setCashReceived('');
+                    setPaymentRows([emptyPaymentRow()]);
                     reset('lines', 'payments');
                     setData('idempotency_key', newIdempotencyKey());
                 },
@@ -342,7 +413,14 @@ export default function SalesIndex({ locations, catalog, paymentMethods, account
                         {errorFor('lines') ? <p className="text-sm text-destructive">{errorFor('lines')}</p> : null}
                     </section>
 
-                    <section className="grid gap-4 rounded-md border p-4 sm:grid-cols-3">
+                    <section className="space-y-3 rounded-md border p-4">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-lg font-medium">Pembayaran</h2>
+                            <Button type="button" variant="outline" size="sm" onClick={addPaymentRow}>
+                                Tambah pembayaran
+                            </Button>
+                        </div>
+
                         <div className="space-y-1.5">
                             <label htmlFor="pos-location" className="text-sm font-medium">
                                 Lokasi
@@ -351,7 +429,7 @@ export default function SalesIndex({ locations, catalog, paymentMethods, account
                                 id="pos-location"
                                 value={data.location_id}
                                 onChange={(e) => setData('location_id', e.target.value)}
-                                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                className="h-9 w-full rounded-md border bg-background px-3 text-sm sm:w-72"
                             >
                                 {locations.map((l) => (
                                     <option key={l.id} value={l.id}>
@@ -364,45 +442,124 @@ export default function SalesIndex({ locations, catalog, paymentMethods, account
                             ) : null}
                         </div>
 
-                        <div className="space-y-1.5">
-                            <label htmlFor="pos-account" className="text-sm font-medium">
-                                Akun penerimaan
-                            </label>
-                            <select
-                                id="pos-account"
-                                value={cashAccountId}
-                                onChange={(e) => setCashAccountId(e.target.value)}
-                                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-                            >
-                                {accounts.map((a) => (
-                                    <option key={a.id} value={a.id}>
-                                        {a.code} — {a.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                        {paymentRows.map((row, index) => {
+                            const method = methodById.get(row.payment_method_id);
 
-                        <div className="space-y-1.5">
-                            <label htmlFor="pos-cash" className="text-sm font-medium">
-                                Uang diterima
-                            </label>
-                            <input
-                                id="pos-cash"
-                                value={cashReceived}
-                                onChange={(e) => setCashReceived(e.target.value)}
-                                inputMode="decimal"
-                                placeholder={total.toFixed(0)}
-                                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-                            />
-                            {errorFor('payments') ? (
-                                <p className="text-sm text-destructive">{errorFor('payments')}</p>
-                            ) : null}
-                            {!cashMethod ? (
-                                <p id="pos-no-cash-method" className="text-sm text-destructive">
-                                    Belum ada metode pembayaran tunai aktif. Tambahkan dulu di master metode pembayaran.
-                                </p>
-                            ) : null}
-                        </div>
+                            return (
+                                <div key={index} className="grid gap-3 rounded-md border border-dashed p-3 sm:grid-cols-5">
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <label htmlFor={`pay-method-${index}`} className="text-sm font-medium">
+                                            Metode
+                                        </label>
+                                        <select
+                                            id={`pay-method-${index}`}
+                                            value={row.payment_method_id}
+                                            onChange={(e) => updatePayment(index, { payment_method_id: e.target.value })}
+                                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                        >
+                                            <option value="">Pilih metode</option>
+                                            {paymentMethods.map((m) => (
+                                                <option key={m.id} value={m.id}>
+                                                    {m.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        {errorFor(`payments.${index}.payment_method_id`) ? (
+                                            <p className="text-sm text-destructive">
+                                                {errorFor(`payments.${index}.payment_method_id`)}
+                                            </p>
+                                        ) : null}
+                                    </div>
+
+                                    <div className="space-y-1.5">
+                                        <label htmlFor={`pay-account-${index}`} className="text-sm font-medium">
+                                            Akun
+                                        </label>
+                                        <select
+                                            id={`pay-account-${index}`}
+                                            value={row.account_id}
+                                            onChange={(e) => updatePayment(index, { account_id: e.target.value })}
+                                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                        >
+                                            <option value="">Pilih akun</option>
+                                            {accounts.map((a) => (
+                                                <option key={a.id} value={a.id}>
+                                                    {a.code} — {a.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        {errorFor(`payments.${index}.account_id`) ? (
+                                            <p className="text-sm text-destructive">
+                                                {errorFor(`payments.${index}.account_id`)}
+                                            </p>
+                                        ) : null}
+                                    </div>
+
+                                    <div className="space-y-1.5">
+                                        <label htmlFor={`pay-amount-${index}`} className="text-sm font-medium">
+                                            Nominal
+                                        </label>
+                                        <input
+                                            id={`pay-amount-${index}`}
+                                            inputMode="decimal"
+                                            value={row.amount}
+                                            onChange={(e) => updatePayment(index, { amount: e.target.value })}
+                                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                        />
+                                        {errorFor(`payments.${index}.amount`) ? (
+                                            <p className="text-sm text-destructive">
+                                                {errorFor(`payments.${index}.amount`)}
+                                            </p>
+                                        ) : null}
+                                    </div>
+
+                                    <div className="space-y-1.5">
+                                        <label htmlFor={`pay-cash-${index}`} className="text-sm font-medium">
+                                            Uang diterima
+                                        </label>
+                                        <input
+                                            id={`pay-cash-${index}`}
+                                            inputMode="decimal"
+                                            value={row.cash_received}
+                                            disabled={!method?.is_cash}
+                                            onChange={(e) => updatePayment(index, { cash_received: e.target.value })}
+                                            placeholder={method?.is_cash ? row.amount : '—'}
+                                            className="h-9 w-full rounded-md border bg-background px-3 text-sm disabled:bg-muted disabled:text-muted-foreground"
+                                        />
+                                        {errorFor(`payments.${index}.cash_received`) ? (
+                                            <p className="text-sm text-destructive">
+                                                {errorFor(`payments.${index}.cash_received`)}
+                                            </p>
+                                        ) : null}
+                                    </div>
+
+                                    <div className="sm:col-span-5">
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => removePaymentRow(index)}
+                                        >
+                                            Hapus pembayaran
+                                        </Button>
+                                    </div>
+                                </div>
+                            );
+                        })}
+
+                        {errorFor('payments') ? (
+                            <p className="text-sm text-destructive">{errorFor('payments')}</p>
+                        ) : null}
+                        {paymentMethods.length === 0 ? (
+                            <p id="pos-no-method" className="text-sm text-destructive">
+                                Belum ada metode pembayaran aktif. Tambahkan dulu di master metode pembayaran.
+                            </p>
+                        ) : null}
+                        {remaining !== 0 && allocated > 0 ? (
+                            <p id="pos-payment-remaining" className="text-sm text-muted-foreground">
+                                Selisih alokasi terhadap total: {formatDecimal(remaining.toFixed(4), 4)}
+                            </p>
+                        ) : null}
                     </section>
 
                     <section
