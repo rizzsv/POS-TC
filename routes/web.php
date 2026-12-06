@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExpenseCategoryController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\InventoryController;
@@ -155,5 +156,12 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
         Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');
         Route::get('/expenses/{expense}', [ExpenseController::class, 'show'])->name('expenses.show');
+    });
+
+    // FT-17: dashboard & KPI. Otorisasi `dashboard.view` yang disetujui Owner;
+    // akses HPP dan margin mengikuti permission yang sama.
+    Route::middleware('permission:dashboard.view')->group(function () {
+        Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard.index');
+        Route::get('/dashboard/{indicator}', [DashboardController::class, 'drilldown'])->name('dashboard.drilldown');
     });
 });

@@ -28,6 +28,22 @@ class CashMovement extends Model
 
     public const SOURCE_PURCHASE = 'purchase';
 
+    public const SOURCE_SALE = 'sale';
+
+    public const SOURCE_EXPENSE = 'expense';
+
+    /**
+     * Seluruh tipe sumber mutasi kas yang sah.
+     *
+     * @var array<int, string>
+     */
+    public const SOURCES = [
+        self::SOURCE_OPENING_BALANCE,
+        self::SOURCE_PURCHASE,
+        self::SOURCE_SALE,
+        self::SOURCE_EXPENSE,
+    ];
+
     protected $fillable = [
         'business_id',
         'account_id',
