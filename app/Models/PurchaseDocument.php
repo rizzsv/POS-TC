@@ -16,6 +16,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * `gross_amount` subtotal barang, `shipping_cost` ongkir, `total_amount`
  * nilai perolehan yang dibayar dan sekaligus menjadi kas keluar.
+ *
+ * @property string $gross_amount Subtotal barang sebelum ongkir (cast `decimal:4`).
+ * @property string $shipping_cost Ongkir yang dialokasikan (cast `decimal:4`).
+ * @property string $total_amount Nilai perolehan yang dibayar (cast `decimal:4`).
  */
 class PurchaseDocument extends Model
 {

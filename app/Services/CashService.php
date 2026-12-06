@@ -31,14 +31,6 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class CashService
 {
-    public const SOURCE_OPENING_BALANCE = 'opening_balance';
-
-    public const SOURCE_PURCHASE = 'purchase';
-
-    public const SOURCE_SALE = 'sale';
-
-    public const SOURCE_EXPENSE = 'expense';
-
     /**
      * Mencatat pengeluaran biaya operasional (FT-15).
      *
@@ -63,7 +55,7 @@ class CashService
             $actor,
             $account,
             CashMovement::DIRECTION_OUTBOUND,
-            self::SOURCE_EXPENSE,
+            CashMovement::SOURCE_EXPENSE,
             $expenseId,
             $amount,
             $occurredAt,
@@ -95,7 +87,7 @@ class CashService
             $actor,
             $account,
             CashMovement::DIRECTION_INBOUND,
-            self::SOURCE_SALE,
+            CashMovement::SOURCE_SALE,
             $saleId,
             $amount,
             $occurredAt,
@@ -123,7 +115,7 @@ class CashService
             $actor,
             $account,
             CashMovement::DIRECTION_OUTBOUND,
-            self::SOURCE_PURCHASE,
+            CashMovement::SOURCE_PURCHASE,
             $purchaseDocumentId,
             $amount,
             $occurredAt,
@@ -150,7 +142,7 @@ class CashService
             $actor,
             $account,
             CashMovement::DIRECTION_INBOUND,
-            self::SOURCE_OPENING_BALANCE,
+            CashMovement::SOURCE_OPENING_BALANCE,
             null,
             $amount,
             $occurredAt,
