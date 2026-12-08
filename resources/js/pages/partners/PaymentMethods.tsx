@@ -1,6 +1,13 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FieldError } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type MethodType = 'cash' | 'bank_transfer' | 'qris_manual' | 'other';
 
@@ -75,61 +82,54 @@ export default function PaymentMethodsIndex({ paymentMethods, can }: Props) {
                 </header>
 
                 {can.manage ? (
-                    <section className="space-y-3 rounded-md border p-4">
-                        <h2 className="text-lg font-medium">Tambah metode</h2>
+                    <section className="space-y-3 rounded-lg border border-border bg-card p-4">
+                        <h2 className="text-lg font-semibold">Tambah metode</h2>
 
-                        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-4" noValidate>
+                        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" noValidate>
                             <div className="space-y-1.5">
-                                <label htmlFor="pm-code" className="text-sm font-medium">
-                                    Kode
-                                </label>
-                                <input
+                                <Label htmlFor="pm-code">Kode</Label>
+                                <Input
                                     id="pm-code"
                                     value={data.code}
                                     onChange={(e) => setData('code', e.target.value)}
                                     aria-invalid={errors.code ? true : undefined}
-                                    className="h-9 w-full rounded-md border bg-background px-3 text-sm aria-invalid:border-destructive"
+                                    aria-describedby={errors.code ? 'pm-code-error' : undefined}
+                                    className="font-mono"
                                 />
-                                {errors.code ? <p className="text-sm text-destructive">{errors.code}</p> : null}
+                                <FieldError id="pm-code-error" message={errors.code} />
                             </div>
 
                             <div className="space-y-1.5">
-                                <label htmlFor="pm-name" className="text-sm font-medium">
-                                    Nama
-                                </label>
-                                <input
+                                <Label htmlFor="pm-name">Nama</Label>
+                                <Input
                                     id="pm-name"
                                     value={data.name}
                                     onChange={(e) => setData('name', e.target.value)}
                                     aria-invalid={errors.name ? true : undefined}
-                                    className="h-9 w-full rounded-md border bg-background px-3 text-sm aria-invalid:border-destructive"
+                                    aria-describedby={errors.name ? 'pm-name-error' : undefined}
                                 />
-                                {errors.name ? <p className="text-sm text-destructive">{errors.name}</p> : null}
+                                <FieldError id="pm-name-error" message={errors.name} />
                             </div>
 
                             <div className="space-y-1.5">
-                                <label htmlFor="pm-type" className="text-sm font-medium">
-                                    Tipe
-                                </label>
-                                <select
+                                <Label htmlFor="pm-type">Tipe</Label>
+                                <NativeSelect
                                     id="pm-type"
                                     value={data.method_type}
                                     onChange={(e) => setData('method_type', e.target.value as MethodType)}
                                     aria-invalid={errors.method_type ? true : undefined}
-                                    className="h-9 w-full rounded-md border bg-background px-3 text-sm aria-invalid:border-destructive"
+                                    aria-describedby={errors.method_type ? 'pm-type-error' : undefined}
                                 >
                                     <option value="cash">Tunai</option>
                                     <option value="bank_transfer">Transfer bank</option>
                                     <option value="qris_manual">QRIS manual</option>
                                     <option value="other">Lainnya</option>
-                                </select>
-                                {errors.method_type ? (
-                                    <p className="text-sm text-destructive">{errors.method_type}</p>
-                                ) : null}
+                                </NativeSelect>
+                                <FieldError id="pm-type-error" message={errors.method_type} />
                             </div>
 
                             <div className="flex items-end">
-                                <Button type="submit" disabled={processing}>
+                                <Button type="submit" loading={processing}>
                                     {processing ? 'Menyimpan…' : 'Simpan'}
                                 </Button>
                             </div>
@@ -138,58 +138,58 @@ export default function PaymentMethodsIndex({ paymentMethods, can }: Props) {
                 ) : null}
 
                 <section className="space-y-3">
-                    <h2 className="text-lg font-medium">Daftar metode pembayaran</h2>
+                    <h2 className="text-lg font-semibold">Daftar metode pembayaran</h2>
 
                     {paymentMethods.length === 0 ? (
-                        <p className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-                            Belum ada metode pembayaran.
-                        </p>
+                        <EmptyState title="Belum ada metode pembayaran." />
                     ) : (
-                        <div className="overflow-x-auto rounded-md border">
-                            <table className="w-full text-left text-sm">
-                                <thead className="bg-muted text-muted-foreground">
-                                    <tr>
-                                        <th className="px-3 py-2 font-medium">Kode</th>
-                                        <th className="px-3 py-2 font-medium">Nama</th>
-                                        <th className="px-3 py-2 font-medium">Tipe</th>
-                                        <th className="px-3 py-2 font-medium">Status</th>
-                                        <th className="px-3 py-2 font-medium">Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {paymentMethods.map((row) => (
-                                        <tr key={row.id} className="border-t">
-                                            <td className="px-3 py-2 font-mono text-xs">{row.code}</td>
-                                            <td className="px-3 py-2">{row.name}</td>
-                                            <td className="px-3 py-2 text-muted-foreground">
-                                                {TYPE_LABEL[row.method_type]}
-                                            </td>
-                                            <td className="px-3 py-2">{row.is_active ? 'Aktif' : 'Nonaktif'}</td>
-                                            <td className="px-3 py-2">
-                                                {can.manage ? (
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="ghost"
-                                                        onClick={() => {
-                                                            if (confirm(`Hapus metode ${row.name}?`)) {
-                                                                router.delete(`/payment-methods/${row.id}`, {
-                                                                    preserveScroll: true,
-                                                                });
-                                                            }
-                                                        }}
-                                                    >
-                                                        Hapus
-                                                    </Button>
-                                                ) : (
-                                                    <span className="text-xs text-muted-foreground">—</span>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                        <Table>
+                            <TableHeader>
+                                <tr>
+                                    <TableHead>Kode</TableHead>
+                                    <TableHead>Nama</TableHead>
+                                    <TableHead>Tipe</TableHead>
+                                    <TableHead>Status</TableHead>
+                                    <TableHead>Aksi</TableHead>
+                                </tr>
+                            </TableHeader>
+                            <TableBody>
+                                {paymentMethods.map((row) => (
+                                    <TableRow key={row.id}>
+                                        <TableCell className="font-mono text-xs">{row.code}</TableCell>
+                                        <TableCell className="font-medium">{row.name}</TableCell>
+                                        <TableCell className="text-muted-foreground">
+                                            {TYPE_LABEL[row.method_type]}
+                                        </TableCell>
+                                        <TableCell>
+                                            <Badge variant={row.is_active ? 'success' : 'neutral'}>
+                                                {row.is_active ? 'Aktif' : 'Nonaktif'}
+                                            </Badge>
+                                        </TableCell>
+                                        <TableCell>
+                                            {can.manage ? (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    onClick={() => {
+                                                        if (confirm(`Hapus metode ${row.name}?`)) {
+                                                            router.delete(`/payment-methods/${row.id}`, {
+                                                                preserveScroll: true,
+                                                            });
+                                                        }
+                                                    }}
+                                                >
+                                                    Hapus
+                                                </Button>
+                                            ) : (
+                                                <span className="text-xs text-muted-foreground">—</span>
+                                            )}
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
                     )}
                 </section>
             </main>

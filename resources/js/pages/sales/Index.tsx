@@ -1,7 +1,14 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { useMemo, useState } from 'react';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FieldError } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type CatalogRow = {
     product_unit_id: string;
@@ -120,39 +127,40 @@ export default function SalesIndex({ locations, catalog, paymentMethods, account
         const q = search.trim().toLowerCase();
 
         if (q === '') {
-            return catalog.slice(0, 50);
+            return catalog;
         }
 
-        return catalog
-            .filter((row) => row.sku.toLowerCase().includes(q) || row.name.toLowerCase().includes(q))
-            .slice(0, 50);
+        return catalog.filter(
+            (row) => row.name.toLowerCase().includes(q) || row.sku.toLowerCase().includes(q),
+        );
     }, [catalog, search]);
-
-    const total = cart.reduce((sum, line) => {
-        const row = byId.get(line.product_unit_id);
-        const qty = Number(line.quantity.replace(',', '.'));
-
-        if (!row || !Number.isFinite(qty)) {
-            return sum;
-        }
-
-        return sum + qty * Number(row.sale_price);
-    }, 0);
 
     const methodById = useMemo(() => {
         const map = new Map<string, MethodRow>();
 
-        for (const m of paymentMethods) {
-            map.set(m.id, m);
+        for (const method of paymentMethods) {
+            map.set(method.id, method);
         }
 
         return map;
     }, [paymentMethods]);
 
-    // Alokasi total dan kembalian dihitung dari baris pembayaran: kembalian
-    // hanya berasal dari tunai, dan hanya sebesar kelebihan uang diterima
-    // atas alokasi tunai itu sendiri.
+    // Preview saja: nilai resmi dihitung ulang di backend saat posting.
+    const total = cart.reduce((sum, line) => {
+        const row = byId.get(line.product_unit_id);
+        const qty = Number(line.quantity.replace(',', '.'));
+        const price = row ? Number(row.sale_price) : 0;
+
+        if (!Number.isFinite(qty) || !Number.isFinite(price)) {
+            return sum;
+        }
+
+        return sum + qty * price;
+    }, 0);
+
     const allocated = paymentRows.reduce((sum, row) => sum + rowNumber(row.amount), 0);
+    const remaining = total - allocated;
+
     const change = paymentRows.reduce((sum, row) => {
         const method = methodById.get(row.payment_method_id);
 
@@ -160,9 +168,11 @@ export default function SalesIndex({ locations, catalog, paymentMethods, account
             return sum;
         }
 
-        return sum + Math.max(rowNumber(row.cash_received) - rowNumber(row.amount), 0);
+        const amount = rowNumber(row.amount);
+        const received = row.cash_received === '' ? amount : rowNumber(row.cash_received);
+
+        return sum + Math.max(0, received - amount);
     }, 0);
-    const remaining = total - allocated;
 
     const updatePayment = (index: number, patch: Partial<PaymentLine>) => {
         setPaymentRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -293,24 +303,22 @@ export default function SalesIndex({ locations, catalog, paymentMethods, account
                 </header>
 
                 <section className="space-y-3">
-                    <label htmlFor="pos-search" className="text-sm font-medium">
-                        Cari nama atau SKU
-                    </label>
-                    <input
-                        id="pos-search"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Ketik untuk mencari barang"
-                        className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-                    />
+                    <div className="space-y-1.5">
+                        <Label htmlFor="pos-search">Cari nama atau SKU</Label>
+                        <Input
+                            id="pos-search"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="Ketik untuk mencari barang"
+                        />
+                    </div>
 
                     {filtered.length === 0 ? (
-                        <p
+                        <EmptyState
                             id="pos-catalog-empty"
-                            className="rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground"
-                        >
-                            Tidak ada barang yang cocok.
-                        </p>
+                            title="Tidak ada barang yang cocok."
+                            className="py-6"
+                        />
                     ) : (
                         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                             {filtered.map((row) => (
@@ -318,12 +326,12 @@ export default function SalesIndex({ locations, catalog, paymentMethods, account
                                     key={row.product_unit_id}
                                     type="button"
                                     onClick={() => addToCart(row)}
-                                    className="rounded-md border p-3 text-left text-sm hover:bg-muted"
+                                    className="rounded-lg border border-border bg-card p-3 text-left text-sm transition-colors duration-150 ease-out outline-none hover:border-strong hover:bg-muted/70 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                                     data-testid={`catalog-${row.sku}`}
                                 >
                                     <span className="block font-mono text-xs text-muted-foreground">{row.sku}</span>
-                                    <span className="block font-medium">{row.name}</span>
-                                    <span className="block text-muted-foreground">
+                                    <span className="block font-medium text-foreground">{row.name}</span>
+                                    <span className="block tabular-nums text-text-secondary">
                                         {row.unit} · {formatDecimal(row.sale_price, 4)}
                                     </span>
                                 </button>
@@ -333,129 +341,129 @@ export default function SalesIndex({ locations, catalog, paymentMethods, account
                 </section>
 
                 <form onSubmit={submit} className="space-y-4">
-                    <section className="space-y-3 rounded-md border p-4">
+                    <section className="space-y-3 rounded-lg border border-border bg-card p-4">
                         <div className="flex items-center justify-between">
-                            <h2 className="text-lg font-medium">Keranjang</h2>
-                            <span className="text-xs text-muted-foreground">
+                            <h2 className="text-lg font-semibold">Keranjang</h2>
+                            <span className="text-xs tabular-nums text-muted-foreground">
                                 {cart.length} baris
                             </span>
                         </div>
 
                         {cart.length === 0 ? (
-                            <p
+                            <EmptyState
                                 id="pos-cart-empty"
-                                className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground"
-                            >
-                                Keranjang kosong. Pilih barang di atas.
-                            </p>
+                                title="Keranjang kosong. Pilih barang di atas."
+                            />
                         ) : (
-                            <div className="overflow-x-auto rounded-md border">
-                                <table id="pos-cart" className="w-full text-left text-sm">
-                                    <thead className="bg-muted text-muted-foreground">
-                                        <tr>
-                                            <th className="px-3 py-2 font-medium">Barang</th>
-                                            <th className="px-3 py-2 font-medium">Satuan</th>
-                                            <th className="px-3 py-2 font-medium">Jumlah</th>
-                                            <th className="px-3 py-2 text-right font-medium">Harga</th>
-                                            <th className="px-3 py-2 text-right font-medium">Subtotal</th>
-                                            <th className="px-3 py-2 font-medium">Aksi</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {cart.map((line) => {
-                                            const row = byId.get(line.product_unit_id);
-                                            const qty = Number(line.quantity.replace(',', '.'));
-                                            const subtotal =
-                                                row && Number.isFinite(qty) ? qty * Number(row.sale_price) : 0;
+                            <Table id="pos-cart">
+                                <TableHeader>
+                                    <tr>
+                                        <TableHead>Barang</TableHead>
+                                        <TableHead>Satuan</TableHead>
+                                        <TableHead>Jumlah</TableHead>
+                                        <TableHead numeric>Harga</TableHead>
+                                        <TableHead numeric>Subtotal</TableHead>
+                                        <TableHead>Aksi</TableHead>
+                                    </tr>
+                                </TableHeader>
+                                <TableBody>
+                                    {cart.map((line) => {
+                                        const row = byId.get(line.product_unit_id);
+                                        const qty = Number(line.quantity.replace(',', '.'));
+                                        const subtotal =
+                                            row && Number.isFinite(qty) ? qty * Number(row.sale_price) : 0;
 
-                                            return (
-                                                <tr key={line.product_unit_id} className="border-t">
-                                                    <td className="px-3 py-2">
-                                                        <span className="block font-mono text-xs text-muted-foreground">
-                                                            {row?.sku}
-                                                        </span>
-                                                        {row?.name}
-                                                    </td>
-                                                    <td className="px-3 py-2">{row?.unit}</td>
-                                                    <td className="px-3 py-2">
-                                                        <input
-                                                            aria-label={`jumlah ${row?.sku}`}
-                                                            value={line.quantity}
-                                                            onChange={(e) => updateQty(line.product_unit_id, e.target.value)}
-                                                            inputMode="decimal"
-                                                            className="h-8 w-20 rounded-md border bg-background px-2 text-sm"
-                                                        />
-                                                    </td>
-                                                    <td className="px-3 py-2 text-right tabular-nums">
-                                                        {formatDecimal(row?.sale_price ?? '0', 4)}
-                                                    </td>
-                                                    <td className="px-3 py-2 text-right tabular-nums">
-                                                        {formatDecimal(subtotal.toFixed(4), 4)}
-                                                    </td>
-                                                    <td className="px-3 py-2">
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            onClick={() => removeLine(line.product_unit_id)}
-                                                        >
-                                                            Hapus
-                                                        </Button>
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
+                                        return (
+                                            <TableRow key={line.product_unit_id}>
+                                                <TableCell>
+                                                    <span className="block font-mono text-xs text-muted-foreground">
+                                                        {row?.sku}
+                                                    </span>
+                                                    {row?.name}
+                                                </TableCell>
+                                                <TableCell>{row?.unit}</TableCell>
+                                                <TableCell>
+                                                    <Input
+                                                        inputSize="sm"
+                                                        aria-label={`jumlah ${row?.sku}`}
+                                                        value={line.quantity}
+                                                        onChange={(e) => updateQty(line.product_unit_id, e.target.value)}
+                                                        inputMode="decimal"
+                                                        className="w-20 text-right tabular-nums"
+                                                    />
+                                                </TableCell>
+                                                <TableCell numeric>
+                                                    {formatDecimal(row?.sale_price ?? '0', 4)}
+                                                </TableCell>
+                                                <TableCell numeric>
+                                                    {formatDecimal(subtotal.toFixed(4), 4)}
+                                                </TableCell>
+                                                <TableCell>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        onClick={() => removeLine(line.product_unit_id)}
+                                                    >
+                                                        Hapus
+                                                    </Button>
+                                                </TableCell>
+                                            </TableRow>
+                                        );
+                                    })}
+                                </TableBody>
+                            </Table>
                         )}
 
-                        {errorFor('lines') ? <p className="text-sm text-destructive">{errorFor('lines')}</p> : null}
+                        <FieldError id="pos-lines-error" message={errorFor('lines')} />
                     </section>
 
-                    <section className="space-y-3 rounded-md border p-4">
+                    <section className="space-y-3 rounded-lg border border-border bg-card p-4">
                         <div className="flex items-center justify-between">
-                            <h2 className="text-lg font-medium">Pembayaran</h2>
+                            <h2 className="text-lg font-semibold">Pembayaran</h2>
                             <Button type="button" variant="outline" size="sm" onClick={addPaymentRow}>
                                 Tambah pembayaran
                             </Button>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <label htmlFor="pos-location" className="text-sm font-medium">
-                                Lokasi
-                            </label>
-                            <select
+                        <div className="space-y-1.5 sm:max-w-xs">
+                            <Label htmlFor="pos-location">Lokasi</Label>
+                            <NativeSelect
                                 id="pos-location"
                                 value={data.location_id}
                                 onChange={(e) => setData('location_id', e.target.value)}
-                                className="h-9 w-full rounded-md border bg-background px-3 text-sm sm:w-72"
+                                aria-invalid={errorFor('location_id') ? true : undefined}
+                                aria-describedby={errorFor('location_id') ? 'pos-location-error' : undefined}
                             >
                                 {locations.map((l) => (
                                     <option key={l.id} value={l.id}>
                                         {l.code} — {l.name}
                                     </option>
                                 ))}
-                            </select>
-                            {errorFor('location_id') ? (
-                                <p className="text-sm text-destructive">{errorFor('location_id')}</p>
-                            ) : null}
+                            </NativeSelect>
+                            <FieldError id="pos-location-error" message={errorFor('location_id')} />
                         </div>
 
                         {paymentRows.map((row, index) => {
                             const method = methodById.get(row.payment_method_id);
+                            const methodErr = errorFor(`payments.${index}.payment_method_id`);
+                            const accountErr = errorFor(`payments.${index}.account_id`);
+                            const amountErr = errorFor(`payments.${index}.amount`);
+                            const cashErr = errorFor(`payments.${index}.cash_received`);
 
                             return (
-                                <div key={index} className="grid gap-3 rounded-md border border-dashed p-3 sm:grid-cols-5">
+                                <div
+                                    key={index}
+                                    className="grid gap-3 rounded-lg border border-dashed border-border bg-surface-subtle/40 p-3 sm:grid-cols-2 lg:grid-cols-5"
+                                >
                                     <div className="space-y-1.5 sm:col-span-2">
-                                        <label htmlFor={`pay-method-${index}`} className="text-sm font-medium">
-                                            Metode
-                                        </label>
-                                        <select
+                                        <Label htmlFor={`pay-method-${index}`}>Metode</Label>
+                                        <NativeSelect
                                             id={`pay-method-${index}`}
                                             value={row.payment_method_id}
                                             onChange={(e) => updatePayment(index, { payment_method_id: e.target.value })}
-                                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                            aria-invalid={methodErr ? true : undefined}
+                                            aria-describedby={methodErr ? `pay-method-${index}-error` : undefined}
                                         >
                                             <option value="">Pilih metode</option>
                                             {paymentMethods.map((m) => (
@@ -463,23 +471,18 @@ export default function SalesIndex({ locations, catalog, paymentMethods, account
                                                     {m.name}
                                                 </option>
                                             ))}
-                                        </select>
-                                        {errorFor(`payments.${index}.payment_method_id`) ? (
-                                            <p className="text-sm text-destructive">
-                                                {errorFor(`payments.${index}.payment_method_id`)}
-                                            </p>
-                                        ) : null}
+                                        </NativeSelect>
+                                        <FieldError id={`pay-method-${index}-error`} message={methodErr} />
                                     </div>
 
                                     <div className="space-y-1.5">
-                                        <label htmlFor={`pay-account-${index}`} className="text-sm font-medium">
-                                            Akun
-                                        </label>
-                                        <select
+                                        <Label htmlFor={`pay-account-${index}`}>Akun</Label>
+                                        <NativeSelect
                                             id={`pay-account-${index}`}
                                             value={row.account_id}
                                             onChange={(e) => updatePayment(index, { account_id: e.target.value })}
-                                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                            aria-invalid={accountErr ? true : undefined}
+                                            aria-describedby={accountErr ? `pay-account-${index}-error` : undefined}
                                         >
                                             <option value="">Pilih akun</option>
                                             {accounts.map((a) => (
@@ -487,53 +490,41 @@ export default function SalesIndex({ locations, catalog, paymentMethods, account
                                                     {a.code} — {a.name}
                                                 </option>
                                             ))}
-                                        </select>
-                                        {errorFor(`payments.${index}.account_id`) ? (
-                                            <p className="text-sm text-destructive">
-                                                {errorFor(`payments.${index}.account_id`)}
-                                            </p>
-                                        ) : null}
+                                        </NativeSelect>
+                                        <FieldError id={`pay-account-${index}-error`} message={accountErr} />
                                     </div>
 
                                     <div className="space-y-1.5">
-                                        <label htmlFor={`pay-amount-${index}`} className="text-sm font-medium">
-                                            Nominal
-                                        </label>
-                                        <input
+                                        <Label htmlFor={`pay-amount-${index}`}>Nominal</Label>
+                                        <Input
                                             id={`pay-amount-${index}`}
                                             inputMode="decimal"
                                             value={row.amount}
                                             onChange={(e) => updatePayment(index, { amount: e.target.value })}
-                                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                            aria-invalid={amountErr ? true : undefined}
+                                            aria-describedby={amountErr ? `pay-amount-${index}-error` : undefined}
+                                            className="text-right tabular-nums"
                                         />
-                                        {errorFor(`payments.${index}.amount`) ? (
-                                            <p className="text-sm text-destructive">
-                                                {errorFor(`payments.${index}.amount`)}
-                                            </p>
-                                        ) : null}
+                                        <FieldError id={`pay-amount-${index}-error`} message={amountErr} />
                                     </div>
 
                                     <div className="space-y-1.5">
-                                        <label htmlFor={`pay-cash-${index}`} className="text-sm font-medium">
-                                            Uang diterima
-                                        </label>
-                                        <input
+                                        <Label htmlFor={`pay-cash-${index}`}>Uang diterima</Label>
+                                        <Input
                                             id={`pay-cash-${index}`}
                                             inputMode="decimal"
                                             value={row.cash_received}
                                             disabled={!method?.is_cash}
                                             onChange={(e) => updatePayment(index, { cash_received: e.target.value })}
                                             placeholder={method?.is_cash ? row.amount : '—'}
-                                            className="h-9 w-full rounded-md border bg-background px-3 text-sm disabled:bg-muted disabled:text-muted-foreground"
+                                            aria-invalid={cashErr ? true : undefined}
+                                            aria-describedby={cashErr ? `pay-cash-${index}-error` : undefined}
+                                            className="text-right tabular-nums"
                                         />
-                                        {errorFor(`payments.${index}.cash_received`) ? (
-                                            <p className="text-sm text-destructive">
-                                                {errorFor(`payments.${index}.cash_received`)}
-                                            </p>
-                                        ) : null}
+                                        <FieldError id={`pay-cash-${index}-error`} message={cashErr} />
                                     </div>
 
-                                    <div className="sm:col-span-5">
+                                    <div className="sm:col-span-2 lg:col-span-5">
                                         <Button
                                             type="button"
                                             size="sm"
@@ -547,87 +538,87 @@ export default function SalesIndex({ locations, catalog, paymentMethods, account
                             );
                         })}
 
-                        {errorFor('payments') ? (
-                            <p className="text-sm text-destructive">{errorFor('payments')}</p>
-                        ) : null}
+                        <FieldError id="pos-payments-error" message={errorFor('payments')} />
                         {paymentMethods.length === 0 ? (
-                            <p id="pos-no-method" className="text-sm text-destructive">
+                            <Alert id="pos-no-method" variant="destructive">
                                 Belum ada metode pembayaran aktif. Tambahkan dulu di master metode pembayaran.
-                            </p>
+                            </Alert>
                         ) : null}
                         {remaining !== 0 && allocated > 0 ? (
-                            <p id="pos-payment-remaining" className="text-sm text-muted-foreground">
-                                Selisih alokasi terhadap total: {formatDecimal(remaining.toFixed(4), 4)}
-                            </p>
+                            <Alert id="pos-payment-remaining" variant="warning">
+                                Selisih alokasi terhadap total: <span className="tabular-nums font-medium">{formatDecimal(remaining.toFixed(4), 4)}</span>
+                            </Alert>
                         ) : null}
                     </section>
 
                     <section
                         id="pos-totals"
-                        className="flex flex-wrap items-end justify-between gap-4 rounded-md border p-4"
+                        className="flex flex-wrap items-end justify-between gap-4 rounded-lg border border-border bg-card p-4"
                     >
                         <dl className="grid gap-1 text-sm">
-                            <div className="flex gap-2 font-medium">
-                                <dt>Total</dt>
-                                <dd id="pos-total" className="tabular-nums">
+                            <div className="flex items-baseline gap-3">
+                                <dt className="font-medium text-text-secondary">Total</dt>
+                                <dd id="pos-total" className="text-[1.75rem] leading-8 font-bold tracking-[-0.025em] tabular-nums text-foreground">
                                     {formatDecimal(total.toFixed(4), 4)}
                                 </dd>
                             </div>
-                            <div className="flex gap-2">
+                            <div className="flex items-baseline gap-3">
                                 <dt className="text-muted-foreground">Kembalian</dt>
-                                <dd id="pos-change" className="tabular-nums">
+                                <dd id="pos-change" className="text-base font-semibold tabular-nums text-success-text">
                                     {formatDecimal((Number.isFinite(change) ? change : 0).toFixed(4), 4)}
                                 </dd>
                             </div>
                         </dl>
 
-                        <Button id="pos-submit" type="submit" disabled={processing || cart.length === 0}>
+                        <Button
+                            id="pos-submit"
+                            type="submit"
+                            size="lg"
+                            loading={processing}
+                            disabled={cart.length === 0}
+                        >
                             {processing ? 'Menyimpan…' : 'Selesaikan pembayaran'}
                         </Button>
                     </section>
                 </form>
 
                 <section className="space-y-3">
-                    <h2 className="text-lg font-medium">Penjualan terakhir</h2>
+                    <h2 className="text-lg font-semibold">Penjualan terakhir</h2>
 
                     {recent.length === 0 ? (
-                        <p className="rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-                            Belum ada penjualan.
-                        </p>
+                        <EmptyState title="Belum ada penjualan." className="py-6" />
                     ) : (
-                        <div className="overflow-x-auto rounded-md border">
-                            <table className="w-full text-left text-sm">
-                                <thead className="bg-muted text-muted-foreground">
-                                    <tr>
-                                        <th className="px-3 py-2 font-medium">Nomor</th>
-                                        <th className="px-3 py-2 font-medium">Tanggal</th>
-                                        <th className="px-3 py-2 text-right font-medium">Total</th>
-                                        <th className="px-3 py-2 font-medium">Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {recent.map((row) => (
-                                        <tr key={row.id} className="border-t">
-                                            <td className="px-3 py-2 font-mono text-xs">{row.document_number}</td>
-                                            <td className="px-3 py-2">{row.transaction_date}</td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
-                                                {formatDecimal(row.total_amount, 4)}
-                                            </td>
-                                            <td className="px-3 py-2">
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    onClick={() => router.get(`/pos/sales/${row.id}`)}
-                                                >
-                                                    Struk
-                                                </Button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                        <Table>
+                            <TableHeader>
+                                <tr>
+                                    <TableHead>Nomor</TableHead>
+                                    <TableHead>Tanggal</TableHead>
+                                    <TableHead numeric>Total</TableHead>
+                                    <TableHead>Aksi</TableHead>
+                                </tr>
+                            </TableHeader>
+                            <TableBody>
+                                {recent.map((row) => (
+                                    <TableRow key={row.id}>
+                                        <TableCell className="font-mono text-xs">{row.document_number}</TableCell>
+                                        <TableCell className="tabular-nums">{row.transaction_date}</TableCell>
+                                        <TableCell numeric>
+                                            {formatDecimal(row.total_amount, 4)}
+                                        </TableCell>
+                                        <TableCell>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() => router.get(`/pos/sales/${row.id}`)}
+                                            >
+                                                Struk
+                                            </Button>
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
                     )}
                 </section>
             </main>

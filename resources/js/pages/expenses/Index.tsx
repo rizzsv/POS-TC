@@ -2,6 +2,12 @@ import { Head, router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FieldError } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type ExpenseRow = {
     id: string;
@@ -112,19 +118,19 @@ export default function ExpensesIndex({ expenses, accounts, categories, filters,
                     </div>
                 </header>
 
-                <section id="account-balances" className="space-y-2 rounded-md border p-4">
-                    <h2 className="text-sm font-medium">Saldo akun (dari ledger)</h2>
+                <section id="account-balances" className="space-y-2 rounded-lg border border-border bg-card p-4">
+                    <h2 className="text-sm font-semibold">Saldo akun (dari ledger)</h2>
                     {accounts.length === 0 ? (
                         <p className="text-sm text-muted-foreground">Belum ada akun aktif.</p>
                     ) : (
-                        <ul className="grid gap-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                        <ul className="grid gap-1.5 text-sm sm:grid-cols-2 lg:grid-cols-3">
                             {accounts.map((a) => (
                                 <li key={a.id} className="flex justify-between gap-2">
-                                    <span className="text-muted-foreground">
+                                    <span className="text-text-secondary">
                                         {a.code} — {a.name}
                                     </span>
                                     <span
-                                        className={`tabular-nums ${a.balance.startsWith('-') ? 'text-destructive' : ''}`}
+                                        className={`font-medium tabular-nums ${a.balance.startsWith('-') ? 'text-destructive-text' : 'text-foreground'}`}
                                         data-testid={`balance-${a.code}`}
                                     >
                                         {formatDecimal(a.balance, 4)}
@@ -135,19 +141,18 @@ export default function ExpensesIndex({ expenses, accounts, categories, filters,
                     )}
                 </section>
 
-                <form onSubmit={submit} className="space-y-4 rounded-md border p-4" noValidate>
-                    <h2 className="text-lg font-medium">Catat biaya</h2>
+                <form onSubmit={submit} className="space-y-4 rounded-lg border border-border bg-card p-4" noValidate>
+                    <h2 className="text-lg font-semibold">Catat biaya</h2>
 
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         <div className="space-y-1.5">
-                            <label htmlFor="exp-category" className="text-sm font-medium">
-                                Kategori
-                            </label>
-                            <select
+                            <Label htmlFor="exp-category">Kategori</Label>
+                            <NativeSelect
                                 id="exp-category"
                                 value={data.expense_category_id}
                                 onChange={(e) => setData('expense_category_id', e.target.value)}
-                                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                aria-invalid={errorFor('expense_category_id') ? true : undefined}
+                                aria-describedby={errorFor('expense_category_id') ? 'exp-category-error' : undefined}
                             >
                                 {categories.length === 0 ? <option value="">Belum ada kategori</option> : null}
                                 {categories.map((c) => (
@@ -155,21 +160,18 @@ export default function ExpensesIndex({ expenses, accounts, categories, filters,
                                         {c.code} — {c.name}
                                     </option>
                                 ))}
-                            </select>
-                            {errorFor('expense_category_id') ? (
-                                <p className="text-sm text-destructive">{errorFor('expense_category_id')}</p>
-                            ) : null}
+                            </NativeSelect>
+                            <FieldError id="exp-category-error" message={errorFor('expense_category_id')} />
                         </div>
 
                         <div className="space-y-1.5">
-                            <label htmlFor="exp-account" className="text-sm font-medium">
-                                Sumber dana
-                            </label>
-                            <select
+                            <Label htmlFor="exp-account">Sumber dana</Label>
+                            <NativeSelect
                                 id="exp-account"
                                 value={data.account_id}
                                 onChange={(e) => setData('account_id', e.target.value)}
-                                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                aria-invalid={errorFor('account_id') ? true : undefined}
+                                aria-describedby={errorFor('account_id') ? 'exp-account-error' : undefined}
                             >
                                 {accounts.length === 0 ? <option value="">Belum ada akun</option> : null}
                                 {accounts.map((a) => (
@@ -177,74 +179,62 @@ export default function ExpensesIndex({ expenses, accounts, categories, filters,
                                         {a.code} — {a.name}
                                     </option>
                                 ))}
-                            </select>
-                            {errorFor('account_id') ? (
-                                <p className="text-sm text-destructive">{errorFor('account_id')}</p>
-                            ) : null}
+                            </NativeSelect>
+                            <FieldError id="exp-account-error" message={errorFor('account_id')} />
                         </div>
 
                         <div className="space-y-1.5">
-                            <label htmlFor="exp-date" className="text-sm font-medium">
-                                Tanggal bayar
-                            </label>
-                            <input
+                            <Label htmlFor="exp-date">Tanggal bayar</Label>
+                            <Input
                                 id="exp-date"
                                 type="date"
                                 max={today}
                                 value={data.paid_at}
                                 onChange={(e) => setData('paid_at', e.target.value)}
-                                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                aria-invalid={errorFor('paid_at') ? true : undefined}
+                                aria-describedby={errorFor('paid_at') ? 'exp-date-error' : undefined}
                             />
-                            {errorFor('paid_at') ? (
-                                <p className="text-sm text-destructive">{errorFor('paid_at')}</p>
-                            ) : null}
+                            <FieldError id="exp-date-error" message={errorFor('paid_at')} />
                         </div>
 
                         <div className="space-y-1.5">
-                            <label htmlFor="exp-amount" className="text-sm font-medium">
-                                Nominal
-                            </label>
-                            <input
+                            <Label htmlFor="exp-amount">Nominal</Label>
+                            <Input
                                 id="exp-amount"
                                 inputMode="decimal"
                                 value={data.amount}
                                 onChange={(e) => setData('amount', e.target.value)}
-                                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                aria-invalid={errorFor('amount') ? true : undefined}
+                                aria-describedby={errorFor('amount') ? 'exp-amount-error' : undefined}
+                                className="tabular-nums"
                             />
-                            {errorFor('amount') ? (
-                                <p className="text-sm text-destructive">{errorFor('amount')}</p>
-                            ) : null}
+                            <FieldError id="exp-amount-error" message={errorFor('amount')} />
                         </div>
 
                         <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
-                            <label htmlFor="exp-desc" className="text-sm font-medium">
-                                Keterangan
-                            </label>
-                            <input
+                            <Label htmlFor="exp-desc">Keterangan</Label>
+                            <Input
                                 id="exp-desc"
                                 value={data.description}
                                 onChange={(e) => setData('description', e.target.value)}
-                                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                aria-invalid={errorFor('description') ? true : undefined}
+                                aria-describedby={errorFor('description') ? 'exp-desc-error' : undefined}
                             />
-                            {errorFor('description') ? (
-                                <p className="text-sm text-destructive">{errorFor('description')}</p>
-                            ) : null}
+                            <FieldError id="exp-desc-error" message={errorFor('description')} />
                         </div>
 
                         <div className="flex items-end">
-                            <Button id="exp-submit" type="submit" disabled={processing}>
+                            <Button id="exp-submit" type="submit" loading={processing}>
                                 {processing ? 'Menyimpan…' : 'Simpan biaya'}
                             </Button>
                         </div>
                     </div>
                 </form>
 
-                <section className="flex flex-wrap items-end gap-2">
-                    <div className="flex-1 space-y-1.5">
-                        <label htmlFor="exp-search" className="text-sm font-medium">
-                            Cari nomor atau keterangan
-                        </label>
-                        <input
+                <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <div className="space-y-1.5 sm:col-span-2">
+                        <Label htmlFor="exp-search">Cari nomor atau keterangan</Label>
+                        <Input
                             id="exp-search"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
@@ -253,42 +243,32 @@ export default function ExpensesIndex({ expenses, accounts, categories, filters,
                                     applyFilter({ search });
                                 }
                             }}
-                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                         />
                     </div>
                     <div className="space-y-1.5">
-                        <label htmlFor="exp-from" className="text-sm font-medium">
-                            Dari
-                        </label>
-                        <input
+                        <Label htmlFor="exp-from">Dari</Label>
+                        <Input
                             id="exp-from"
                             type="date"
                             value={filters.from}
                             onChange={(e) => applyFilter({ from: e.target.value })}
-                            className="h-9 rounded-md border bg-background px-3 text-sm"
                         />
                     </div>
                     <div className="space-y-1.5">
-                        <label htmlFor="exp-to" className="text-sm font-medium">
-                            Sampai
-                        </label>
-                        <input
+                        <Label htmlFor="exp-to">Sampai</Label>
+                        <Input
                             id="exp-to"
                             type="date"
                             value={filters.to}
                             onChange={(e) => applyFilter({ to: e.target.value })}
-                            className="h-9 rounded-md border bg-background px-3 text-sm"
                         />
                     </div>
                     <div className="space-y-1.5">
-                        <label htmlFor="exp-filter-cat" className="text-sm font-medium">
-                            Kategori
-                        </label>
-                        <select
+                        <Label htmlFor="exp-filter-cat">Kategori</Label>
+                        <NativeSelect
                             id="exp-filter-cat"
                             value={filters.category}
                             onChange={(e) => applyFilter({ category: e.target.value })}
-                            className="h-9 rounded-md border bg-background px-3 text-sm"
                         >
                             <option value="">Semua</option>
                             {categories.map((c) => (
@@ -296,56 +276,49 @@ export default function ExpensesIndex({ expenses, accounts, categories, filters,
                                     {c.name}
                                 </option>
                             ))}
-                        </select>
+                        </NativeSelect>
                     </div>
                 </section>
 
                 <section className="space-y-3">
-                    <h2 className="text-lg font-medium">Histori biaya</h2>
+                    <h2 className="text-lg font-semibold">Histori biaya</h2>
 
                     {expenses.length === 0 ? (
-                        <p
-                            id="expense-empty"
-                            className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground"
-                        >
-                            Belum ada biaya tercatat.
-                        </p>
+                        <EmptyState id="expense-empty" title="Belum ada biaya tercatat." />
                     ) : (
-                        <div className="overflow-x-auto rounded-md border">
-                            <table id="expense-table" className="w-full text-left text-sm">
-                                <thead className="bg-muted text-muted-foreground">
-                                    <tr>
-                                        <th className="px-3 py-2 font-medium">Nomor</th>
-                                        <th className="px-3 py-2 font-medium">Tanggal</th>
-                                        <th className="px-3 py-2 font-medium">Keterangan</th>
-                                        <th className="px-3 py-2 text-right font-medium">Nominal</th>
-                                        <th className="px-3 py-2 font-medium">Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {expenses.map((row) => (
-                                        <tr key={row.id} className="border-t">
-                                            <td className="px-3 py-2 font-mono text-xs">{row.document_number}</td>
-                                            <td className="px-3 py-2">{row.paid_at}</td>
-                                            <td className="px-3 py-2">{row.description}</td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
-                                                {formatDecimal(row.amount, 4)}
-                                            </td>
-                                            <td className="px-3 py-2">
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    onClick={() => router.get(`/expenses/${row.id}`)}
-                                                >
-                                                    Detail
-                                                </Button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                        <Table id="expense-table">
+                            <TableHeader>
+                                <tr>
+                                    <TableHead>Nomor</TableHead>
+                                    <TableHead>Tanggal</TableHead>
+                                    <TableHead>Keterangan</TableHead>
+                                    <TableHead numeric>Nominal</TableHead>
+                                    <TableHead>Aksi</TableHead>
+                                </tr>
+                            </TableHeader>
+                            <TableBody>
+                                {expenses.map((row) => (
+                                    <TableRow key={row.id}>
+                                        <TableCell className="font-mono text-xs">{row.document_number}</TableCell>
+                                        <TableCell className="tabular-nums">{row.paid_at}</TableCell>
+                                        <TableCell>{row.description}</TableCell>
+                                        <TableCell numeric>
+                                            {formatDecimal(row.amount, 4)}
+                                        </TableCell>
+                                        <TableCell>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() => router.get(`/expenses/${row.id}`)}
+                                            >
+                                                Detail
+                                            </Button>
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
                     )}
                 </section>
             </main>

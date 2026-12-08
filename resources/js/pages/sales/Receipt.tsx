@@ -75,7 +75,7 @@ export default function SaleReceipt({ sale }: Props) {
 
                 <article
                     id="receipt"
-                    className="space-y-4 rounded-md border p-4 text-sm print:rounded-none print:border-0 print:p-0"
+                    className="space-y-4 rounded-lg border border-border bg-card p-4 text-sm print:rounded-none print:border-0 print:p-0"
                 >
                     <section className="space-y-1 border-b pb-3 print:border-b print:border-dashed">
                         <p className="text-base font-semibold">Nota Penjualan</p>
@@ -85,7 +85,7 @@ export default function SaleReceipt({ sale }: Props) {
                                 {sale.document_number}
                             </dd>
                             <dt className="text-muted-foreground">Tanggal</dt>
-                            <dd>{sale.transaction_date}</dd>
+                            <dd className="tabular-nums">{sale.transaction_date}</dd>
                             <dt className="text-muted-foreground">Kasir</dt>
                             <dd>{sale.cashier || '—'}</dd>
                         </dl>

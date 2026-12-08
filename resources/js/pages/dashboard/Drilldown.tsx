@@ -1,6 +1,12 @@
 import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 /**
  * Satu baris drill-down. Bentuknya berbeda per indikator, jadi kolomnya
@@ -20,29 +26,29 @@ type Props = {
     labels: Record<string, { title: string; note: string }>;
 };
 
-type Column = { key: string; label: string; numeric?: boolean; kind?: 'decimal' | 'quantity' };
+type Column = { key: string; label: string; numeric?: boolean; kind?: 'decimal' | 'quantity'; mono?: boolean };
 
 const COLUMNS: Record<string, Column[]> = {
     penjualan: [
-        { key: 'document_number', label: 'Nomor' },
+        { key: 'document_number', label: 'Nomor', mono: true },
         { key: 'date', label: 'Tanggal' },
         { key: 'amount', label: 'Nilai', numeric: true, kind: 'decimal' },
     ],
     hpp: [
-        { key: 'sku', label: 'SKU' },
+        { key: 'sku', label: 'SKU', mono: true },
         { key: 'name', label: 'Barang' },
         { key: 'quantity', label: 'Qty', numeric: true, kind: 'quantity' },
         { key: 'unit_cost', label: 'HPP/unit', numeric: true, kind: 'decimal' },
         { key: 'amount', label: 'Nilai', numeric: true, kind: 'decimal' },
     ],
     biaya: [
-        { key: 'document_number', label: 'Nomor' },
+        { key: 'document_number', label: 'Nomor', mono: true },
         { key: 'date', label: 'Dibayar' },
         { key: 'description', label: 'Keterangan' },
         { key: 'amount', label: 'Nilai', numeric: true, kind: 'decimal' },
     ],
     pembelian: [
-        { key: 'document_number', label: 'Nomor' },
+        { key: 'document_number', label: 'Nomor', mono: true },
         { key: 'date', label: 'Tanggal' },
         { key: 'amount', label: 'Nilai', numeric: true, kind: 'decimal' },
     ],
@@ -53,7 +59,7 @@ const COLUMNS: Record<string, Column[]> = {
         { key: 'amount', label: 'Nilai', numeric: true, kind: 'decimal' },
     ],
     stok: [
-        { key: 'sku', label: 'SKU' },
+        { key: 'sku', label: 'SKU', mono: true },
         { key: 'name', label: 'Barang' },
         { key: 'quantity', label: 'Saldo', numeric: true, kind: 'quantity' },
         { key: 'minimum_stock', label: 'Minimum', numeric: true, kind: 'quantity' },
@@ -124,45 +130,36 @@ export default function DashboardDrilldown({ indicator, data, filters, timezone,
                     </Button>
                 </header>
 
-                <section id="drilldown-filters" className="grid gap-3 sm:grid-cols-4">
+                <section id="drilldown-filters" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="space-y-1.5">
-                        <label htmlFor="dd-from" className="text-sm font-medium">
-                            Dari tanggal
-                        </label>
-                        <input
+                        <Label htmlFor="dd-from">Dari tanggal</Label>
+                        <Input
                             id="dd-from"
                             type="date"
                             value={from}
                             onChange={(e) => setFrom(e.target.value)}
-                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                         />
                     </div>
 
                     <div className="space-y-1.5">
-                        <label htmlFor="dd-to" className="text-sm font-medium">
-                            Sampai sebelum
-                        </label>
-                        <input
+                        <Label htmlFor="dd-to">Sampai sebelum</Label>
+                        <Input
                             id="dd-to"
                             type="date"
                             value={to}
                             onChange={(e) => setTo(e.target.value)}
-                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                         />
                     </div>
 
                     <div className="space-y-1.5">
-                        <label htmlFor="dd-location" className="text-sm font-medium">
-                            Lokasi
-                        </label>
-                        <select
+                        <Label htmlFor="dd-location">Lokasi</Label>
+                        <NativeSelect
                             id="dd-location"
                             value={location}
                             onChange={(e) => {
                                 setLocation(e.target.value);
                                 apply({ location: e.target.value });
                             }}
-                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                         >
                             <option value="">Semua lokasi</option>
                             {locations.map((l) => (
@@ -170,7 +167,7 @@ export default function DashboardDrilldown({ indicator, data, filters, timezone,
                                     {l.code} — {l.name}
                                 </option>
                             ))}
-                        </select>
+                        </NativeSelect>
                     </div>
 
                     <div className="flex items-end">
@@ -185,57 +182,52 @@ export default function DashboardDrilldown({ indicator, data, filters, timezone,
                     selalu seluruh business walau lokasi dipilih.
                 */}
                 {data.scoped_to_business ? (
-                    <p id="drilldown-scope-warning" className="rounded-md border border-dashed px-4 py-3 text-sm">
+                    <Alert id="drilldown-scope-warning" variant="info">
                         Biaya operasional belum dapat dipisahkan per lokasi. Angka di bawah mencakup seluruh business, bukan
                         hanya lokasi yang dipilih.
-                    </p>
+                    </Alert>
                 ) : null}
 
-                <section className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-4">
-                    <p className="text-xs text-muted-foreground">{totalLabel}</p>
+                <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
+                    <p className="text-xs font-medium text-muted-foreground">{totalLabel}</p>
                     <p id="drilldown-total" className="tabular-nums text-lg font-semibold">
                         {formatDecimal(data.total, 4)}
                     </p>
                 </section>
 
                 {data.rows.length === 0 ? (
-                    <p
+                    <EmptyState
                         id="drilldown-empty"
-                        className="rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground"
-                    >
-                        Tidak ada transaksi pada periode dan lokasi ini.
-                    </p>
+                        title="Tidak ada transaksi pada periode dan lokasi ini."
+                        className="py-6"
+                    />
                 ) : (
-                    <div className="overflow-x-auto rounded-md border">
-                        <table id="drilldown-table" className="w-full text-left text-sm">
-                            <thead className="bg-muted text-muted-foreground">
-                                <tr>
-                                    {columns.map((c) => (
-                                        <th
-                                            key={c.key}
-                                            className={`px-3 py-2 font-medium ${c.numeric ? 'text-right' : ''}`}
-                                        >
-                                            {c.label}
-                                        </th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {data.rows.map((row) => (
-                                    <tr key={row.id ?? JSON.stringify(row)} className="border-t">
-                                        {columns.map((c) => (
-                                            <td
-                                                key={c.key}
-                                                className={`px-3 py-2 ${c.numeric ? 'text-right tabular-nums' : ''}`}
-                                            >
-                                                {cellText(row, c)}
-                                            </td>
-                                        ))}
-                                    </tr>
+                    <Table id="drilldown-table">
+                        <TableHeader>
+                            <tr>
+                                {columns.map((c) => (
+                                    <TableHead key={c.key} numeric={Boolean(c.numeric)}>
+                                        {c.label}
+                                    </TableHead>
                                 ))}
-                            </tbody>
-                        </table>
-                    </div>
+                            </tr>
+                        </TableHeader>
+                        <TableBody>
+                            {data.rows.map((row) => (
+                                <TableRow key={row.id ?? JSON.stringify(row)}>
+                                    {columns.map((c) => (
+                                        <TableCell
+                                            key={c.key}
+                                            numeric={Boolean(c.numeric)}
+                                            className={c.mono ? 'font-mono text-xs' : undefined}
+                                        >
+                                            {cellText(row, c)}
+                                        </TableCell>
+                                    ))}
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
                 )}
             </main>
         </>

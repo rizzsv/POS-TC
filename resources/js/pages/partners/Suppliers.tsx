@@ -1,6 +1,12 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FieldError } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type SupplierRow = {
     id: string;
@@ -71,108 +77,91 @@ export default function SuppliersIndex({ suppliers, can }: Props) {
                 </header>
 
                 {can.manage ? (
-                    <section className="space-y-3 rounded-md border p-4">
-                        <h2 className="text-lg font-medium">Tambah pemasok</h2>
+                    <section className="space-y-3 rounded-lg border border-border bg-card p-4">
+                        <h2 className="text-lg font-semibold">Tambah pemasok</h2>
 
-                        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-3" noValidate>
+                        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" noValidate>
                             <div className="space-y-1.5">
-                                <label htmlFor="sup-code" className="text-sm font-medium">
-                                    Kode
-                                </label>
-                                <input
+                                <Label htmlFor="sup-code">Kode</Label>
+                                <Input
                                     id="sup-code"
                                     value={data.code}
                                     onChange={(e) => setData('code', e.target.value)}
                                     aria-invalid={errors.code ? true : undefined}
-                                    className="h-9 w-full rounded-md border bg-background px-3 text-sm aria-invalid:border-destructive"
+                                    aria-describedby={errors.code ? 'sup-code-error' : undefined}
+                                    className="font-mono"
                                 />
-                                {errors.code ? <p className="text-sm text-destructive">{errors.code}</p> : null}
+                                <FieldError id="sup-code-error" message={errors.code} />
                             </div>
 
                             <div className="space-y-1.5">
-                                <label htmlFor="sup-name" className="text-sm font-medium">
-                                    Nama
-                                </label>
-                                <input
+                                <Label htmlFor="sup-name">Nama</Label>
+                                <Input
                                     id="sup-name"
                                     value={data.name}
                                     onChange={(e) => setData('name', e.target.value)}
                                     aria-invalid={errors.name ? true : undefined}
-                                    className="h-9 w-full rounded-md border bg-background px-3 text-sm aria-invalid:border-destructive"
+                                    aria-describedby={errors.name ? 'sup-name-error' : undefined}
                                 />
-                                {errors.name ? <p className="text-sm text-destructive">{errors.name}</p> : null}
+                                <FieldError id="sup-name-error" message={errors.name} />
                             </div>
 
                             <div className="space-y-1.5">
-                                <label htmlFor="sup-phone" className="text-sm font-medium">
-                                    Telepon
-                                </label>
-                                <input
+                                <Label htmlFor="sup-phone">Telepon</Label>
+                                <Input
                                     id="sup-phone"
                                     value={data.phone}
                                     onChange={(e) => setData('phone', e.target.value)}
-                                    className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                                 />
                             </div>
 
                             <div className="space-y-1.5">
-                                <label htmlFor="sup-email" className="text-sm font-medium">
-                                    Email
-                                </label>
-                                <input
+                                <Label htmlFor="sup-email">Email</Label>
+                                <Input
                                     id="sup-email"
                                     type="email"
                                     value={data.email}
                                     onChange={(e) => setData('email', e.target.value)}
                                     aria-invalid={errors.email ? true : undefined}
-                                    className="h-9 w-full rounded-md border bg-background px-3 text-sm aria-invalid:border-destructive"
+                                    aria-describedby={errors.email ? 'sup-email-error' : undefined}
                                 />
-                                {errors.email ? <p className="text-sm text-destructive">{errors.email}</p> : null}
+                                <FieldError id="sup-email-error" message={errors.email} />
                             </div>
 
                             <div className="space-y-1.5">
-                                <label htmlFor="sup-due" className="text-sm font-medium">
-                                    Termin (hari)
-                                </label>
-                                <input
+                                <Label htmlFor="sup-due">Termin (hari)</Label>
+                                <Input
                                     id="sup-due"
                                     inputMode="numeric"
                                     value={data.default_due_days}
                                     onChange={(e) => setData('default_due_days', e.target.value)}
                                     aria-invalid={errors.default_due_days ? true : undefined}
-                                    className="h-9 w-full rounded-md border bg-background px-3 text-sm aria-invalid:border-destructive"
+                                    aria-describedby={errors.default_due_days ? 'sup-due-error' : undefined}
+                                    className="tabular-nums"
                                 />
-                                {errors.default_due_days ? (
-                                    <p className="text-sm text-destructive">{errors.default_due_days}</p>
-                                ) : null}
+                                <FieldError id="sup-due-error" message={errors.default_due_days} />
                             </div>
 
                             <div className="space-y-1.5">
-                                <label htmlFor="sup-address" className="text-sm font-medium">
-                                    Alamat
-                                </label>
-                                <input
+                                <Label htmlFor="sup-address">Alamat</Label>
+                                <Input
                                     id="sup-address"
                                     value={data.address}
                                     onChange={(e) => setData('address', e.target.value)}
-                                    className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                                 />
                             </div>
 
                             <div className="space-y-1.5 sm:col-span-2">
-                                <label htmlFor="sup-notes" className="text-sm font-medium">
-                                    Catatan
-                                </label>
-                                <input
+                                <Label htmlFor="sup-notes">Catatan</Label>
+                                <Input
                                     id="sup-notes"
                                     value={data.notes}
                                     onChange={(e) => setData('notes', e.target.value)}
-                                    className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                                 />
                             </div>
 
                             <div className="flex items-end">
-                                <Button type="submit" disabled={processing}>
+                                <Button type="submit" loading={processing}>
                                     {processing ? 'Menyimpan…' : 'Simpan'}
                                 </Button>
                             </div>
@@ -181,60 +170,58 @@ export default function SuppliersIndex({ suppliers, can }: Props) {
                 ) : null}
 
                 <section className="space-y-3">
-                    <h2 className="text-lg font-medium">Daftar pemasok</h2>
+                    <h2 className="text-lg font-semibold">Daftar pemasok</h2>
 
                     {suppliers.length === 0 ? (
-                        <p className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-                            Belum ada pemasok.
-                        </p>
+                        <EmptyState title="Belum ada pemasok." />
                     ) : (
-                        <div className="overflow-x-auto rounded-md border">
-                            <table className="w-full text-left text-sm">
-                                <thead className="bg-muted text-muted-foreground">
-                                    <tr>
-                                        <th className="px-3 py-2 font-medium">Kode</th>
-                                        <th className="px-3 py-2 font-medium">Nama</th>
-                                        <th className="px-3 py-2 font-medium">Kontak</th>
-                                        <th className="px-3 py-2 font-medium">Status</th>
-                                        <th className="px-3 py-2 font-medium">Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {suppliers.map((supplier) => (
-                                        <tr key={supplier.id} className="border-t">
-                                            <td className="px-3 py-2 font-mono text-xs">{supplier.code}</td>
-                                            <td className="px-3 py-2">{supplier.name}</td>
-                                            <td className="px-3 py-2 text-muted-foreground">
-                                                {supplier.phone || supplier.email || '—'}
-                                            </td>
-                                            <td className="px-3 py-2">
+                        <Table>
+                            <TableHeader>
+                                <tr>
+                                    <TableHead>Kode</TableHead>
+                                    <TableHead>Nama</TableHead>
+                                    <TableHead>Kontak</TableHead>
+                                    <TableHead>Status</TableHead>
+                                    <TableHead>Aksi</TableHead>
+                                </tr>
+                            </TableHeader>
+                            <TableBody>
+                                {suppliers.map((supplier) => (
+                                    <TableRow key={supplier.id}>
+                                        <TableCell className="font-mono text-xs">{supplier.code}</TableCell>
+                                        <TableCell className="font-medium">{supplier.name}</TableCell>
+                                        <TableCell className="text-muted-foreground">
+                                            {supplier.phone || supplier.email || '—'}
+                                        </TableCell>
+                                        <TableCell>
+                                            <Badge variant={supplier.is_active ? 'success' : 'neutral'}>
                                                 {supplier.is_active ? 'Aktif' : 'Nonaktif'}
-                                            </td>
-                                            <td className="px-3 py-2">
-                                                {can.manage ? (
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="ghost"
-                                                        onClick={() => {
-                                                            if (confirm(`Hapus pemasok ${supplier.name}?`)) {
-                                                                router.delete(`/suppliers/${supplier.id}`, {
-                                                                    preserveScroll: true,
-                                                                });
-                                                            }
-                                                        }}
-                                                    >
-                                                        Hapus
-                                                    </Button>
-                                                ) : (
-                                                    <span className="text-xs text-muted-foreground">—</span>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                            </Badge>
+                                        </TableCell>
+                                        <TableCell>
+                                            {can.manage ? (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    onClick={() => {
+                                                        if (confirm(`Hapus pemasok ${supplier.name}?`)) {
+                                                            router.delete(`/suppliers/${supplier.id}`, {
+                                                                preserveScroll: true,
+                                                            });
+                                                        }
+                                                    }}
+                                                >
+                                                    Hapus
+                                                </Button>
+                                            ) : (
+                                                <span className="text-xs text-muted-foreground">—</span>
+                                            )}
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
                     )}
                 </section>
             </main>

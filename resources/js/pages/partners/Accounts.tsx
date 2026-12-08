@@ -1,6 +1,13 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FieldError } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type AccountRow = {
     id: string;
@@ -71,59 +78,52 @@ export default function AccountsIndex({ accounts, can }: Props) {
                 </header>
 
                 {can.manage ? (
-                    <section className="space-y-3 rounded-md border p-4">
-                        <h2 className="text-lg font-medium">Tambah akun</h2>
+                    <section className="space-y-3 rounded-lg border border-border bg-card p-4">
+                        <h2 className="text-lg font-semibold">Tambah akun</h2>
 
-                        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-4" noValidate>
+                        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" noValidate>
                             <div className="space-y-1.5">
-                                <label htmlFor="acc-code" className="text-sm font-medium">
-                                    Kode
-                                </label>
-                                <input
+                                <Label htmlFor="acc-code">Kode</Label>
+                                <Input
                                     id="acc-code"
                                     value={data.code}
                                     onChange={(e) => setData('code', e.target.value)}
                                     aria-invalid={errors.code ? true : undefined}
-                                    className="h-9 w-full rounded-md border bg-background px-3 text-sm aria-invalid:border-destructive"
+                                    aria-describedby={errors.code ? 'acc-code-error' : undefined}
+                                    className="font-mono"
                                 />
-                                {errors.code ? <p className="text-sm text-destructive">{errors.code}</p> : null}
+                                <FieldError id="acc-code-error" message={errors.code} />
                             </div>
 
                             <div className="space-y-1.5">
-                                <label htmlFor="acc-name" className="text-sm font-medium">
-                                    Nama
-                                </label>
-                                <input
+                                <Label htmlFor="acc-name">Nama</Label>
+                                <Input
                                     id="acc-name"
                                     value={data.name}
                                     onChange={(e) => setData('name', e.target.value)}
                                     aria-invalid={errors.name ? true : undefined}
-                                    className="h-9 w-full rounded-md border bg-background px-3 text-sm aria-invalid:border-destructive"
+                                    aria-describedby={errors.name ? 'acc-name-error' : undefined}
                                 />
-                                {errors.name ? <p className="text-sm text-destructive">{errors.name}</p> : null}
+                                <FieldError id="acc-name-error" message={errors.name} />
                             </div>
 
                             <div className="space-y-1.5">
-                                <label htmlFor="acc-type" className="text-sm font-medium">
-                                    Tipe
-                                </label>
-                                <select
+                                <Label htmlFor="acc-type">Tipe</Label>
+                                <NativeSelect
                                     id="acc-type"
                                     value={data.account_type}
                                     onChange={(e) => setData('account_type', e.target.value as AccountRow['account_type'])}
                                     aria-invalid={errors.account_type ? true : undefined}
-                                    className="h-9 w-full rounded-md border bg-background px-3 text-sm aria-invalid:border-destructive"
+                                    aria-describedby={errors.account_type ? 'acc-type-error' : undefined}
                                 >
                                     <option value="cash">Kas</option>
                                     <option value="bank">Bank</option>
-                                </select>
-                                {errors.account_type ? (
-                                    <p className="text-sm text-destructive">{errors.account_type}</p>
-                                ) : null}
+                                </NativeSelect>
+                                <FieldError id="acc-type-error" message={errors.account_type} />
                             </div>
 
                             <div className="flex items-end">
-                                <Button type="submit" disabled={processing}>
+                                <Button type="submit" loading={processing}>
                                     {processing ? 'Menyimpan…' : 'Simpan'}
                                 </Button>
                             </div>
@@ -132,58 +132,58 @@ export default function AccountsIndex({ accounts, can }: Props) {
                 ) : null}
 
                 <section className="space-y-3">
-                    <h2 className="text-lg font-medium">Daftar akun</h2>
+                    <h2 className="text-lg font-semibold">Daftar akun</h2>
 
                     {accounts.length === 0 ? (
-                        <p className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-                            Belum ada akun kas atau bank.
-                        </p>
+                        <EmptyState title="Belum ada akun kas atau bank." />
                     ) : (
-                        <div className="overflow-x-auto rounded-md border">
-                            <table className="w-full text-left text-sm">
-                                <thead className="bg-muted text-muted-foreground">
-                                    <tr>
-                                        <th className="px-3 py-2 font-medium">Kode</th>
-                                        <th className="px-3 py-2 font-medium">Nama</th>
-                                        <th className="px-3 py-2 font-medium">Tipe</th>
-                                        <th className="px-3 py-2 font-medium">Status</th>
-                                        <th className="px-3 py-2 font-medium">Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {accounts.map((account) => (
-                                        <tr key={account.id} className="border-t">
-                                            <td className="px-3 py-2 font-mono text-xs">{account.code}</td>
-                                            <td className="px-3 py-2">{account.name}</td>
-                                            <td className="px-3 py-2 text-muted-foreground">
-                                                {TYPE_LABEL[account.account_type]}
-                                            </td>
-                                            <td className="px-3 py-2">{account.is_active ? 'Aktif' : 'Nonaktif'}</td>
-                                            <td className="px-3 py-2">
-                                                {can.manage ? (
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="ghost"
-                                                        onClick={() => {
-                                                            if (confirm(`Hapus akun ${account.name}?`)) {
-                                                                router.delete(`/accounts/${account.id}`, {
-                                                                    preserveScroll: true,
-                                                                });
-                                                            }
-                                                        }}
-                                                    >
-                                                        Hapus
-                                                    </Button>
-                                                ) : (
-                                                    <span className="text-xs text-muted-foreground">—</span>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                        <Table>
+                            <TableHeader>
+                                <tr>
+                                    <TableHead>Kode</TableHead>
+                                    <TableHead>Nama</TableHead>
+                                    <TableHead>Tipe</TableHead>
+                                    <TableHead>Status</TableHead>
+                                    <TableHead>Aksi</TableHead>
+                                </tr>
+                            </TableHeader>
+                            <TableBody>
+                                {accounts.map((account) => (
+                                    <TableRow key={account.id}>
+                                        <TableCell className="font-mono text-xs">{account.code}</TableCell>
+                                        <TableCell className="font-medium">{account.name}</TableCell>
+                                        <TableCell className="text-muted-foreground">
+                                            {TYPE_LABEL[account.account_type]}
+                                        </TableCell>
+                                        <TableCell>
+                                            <Badge variant={account.is_active ? 'success' : 'neutral'}>
+                                                {account.is_active ? 'Aktif' : 'Nonaktif'}
+                                            </Badge>
+                                        </TableCell>
+                                        <TableCell>
+                                            {can.manage ? (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    onClick={() => {
+                                                        if (confirm(`Hapus akun ${account.name}?`)) {
+                                                            router.delete(`/accounts/${account.id}`, {
+                                                                preserveScroll: true,
+                                                            });
+                                                        }
+                                                    }}
+                                                >
+                                                    Hapus
+                                                </Button>
+                                            ) : (
+                                                <span className="text-xs text-muted-foreground">—</span>
+                                            )}
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
                     )}
                 </section>
             </main>

@@ -1,5 +1,9 @@
 import { Head, router } from '@inertiajs/react';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type MovementRow = {
     id: string;
@@ -89,14 +93,11 @@ export default function InventoryCard({ locations, products, filters, product, b
 
                 <section className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-1.5">
-                        <label htmlFor="card-location" className="text-sm font-medium">
-                            Lokasi
-                        </label>
-                        <select
+                        <Label htmlFor="card-location">Lokasi</Label>
+                        <NativeSelect
                             id="card-location"
                             value={filters.location}
                             onChange={(e) => apply({ location: e.target.value })}
-                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                         >
                             {locations.length === 0 ? <option value="">Tidak ada lokasi</option> : null}
                             {locations.map((location) => (
@@ -104,18 +105,15 @@ export default function InventoryCard({ locations, products, filters, product, b
                                     {location.code} — {location.name}
                                 </option>
                             ))}
-                        </select>
+                        </NativeSelect>
                     </div>
 
                     <div className="space-y-1.5">
-                        <label htmlFor="card-product" className="text-sm font-medium">
-                            Produk
-                        </label>
-                        <select
+                        <Label htmlFor="card-product">Produk</Label>
+                        <NativeSelect
                             id="card-product"
                             value={filters.product}
                             onChange={(e) => apply({ product: e.target.value })}
-                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                         >
                             <option value="">Pilih produk</option>
                             {products.map((p) => (
@@ -123,23 +121,23 @@ export default function InventoryCard({ locations, products, filters, product, b
                                     {p.sku} — {p.name}
                                 </option>
                             ))}
-                        </select>
+                        </NativeSelect>
                     </div>
                 </section>
 
                 {product && balance ? (
-                    <section id="card-summary" className="grid gap-4 rounded-md border p-4 sm:grid-cols-3">
+                    <section id="card-summary" className="grid gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-3">
                         <div>
-                            <p className="text-xs text-muted-foreground">Kuantitas</p>
-                            <p className="text-lg font-medium tabular-nums">{formatDecimal(balance.quantity, 6)}</p>
+                            <p className="text-xs font-medium text-muted-foreground">Kuantitas</p>
+                            <p className="text-lg font-semibold tabular-nums">{formatDecimal(balance.quantity, 6)}</p>
                         </div>
                         <div>
-                            <p className="text-xs text-muted-foreground">Nilai persediaan</p>
-                            <p className="text-lg font-medium tabular-nums">{formatDecimal(balance.inventory_value, 4)}</p>
+                            <p className="text-xs font-medium text-muted-foreground">Nilai persediaan</p>
+                            <p className="text-lg font-semibold tabular-nums">{formatDecimal(balance.inventory_value, 4)}</p>
                         </div>
                         <div>
-                            <p className="text-xs text-muted-foreground">HPP per unit</p>
-                            <p className="text-lg font-medium tabular-nums">
+                            <p className="text-xs font-medium text-muted-foreground">HPP per unit</p>
+                            <p className="text-lg font-semibold tabular-nums">
                                 {formatDecimal(balance.average_unit_cost, 8)}
                             </p>
                         </div>
@@ -147,102 +145,94 @@ export default function InventoryCard({ locations, products, filters, product, b
                 ) : null}
 
                 <section className="space-y-3">
-                    <h2 className="text-lg font-medium">
+                    <h2 className="text-lg font-semibold">
                         Mutasi {product ? `— ${product.sku}` : ''}
                     </h2>
 
                     {movements.length === 0 ? (
-                        <p
+                        <EmptyState
                             id="card-empty"
-                            className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground"
-                        >
-                            {product ? 'Belum ada mutasi stok untuk produk ini.' : 'Pilih produk untuk melihat kartu stok.'}
-                        </p>
+                            title={product ? 'Belum ada mutasi stok untuk produk ini.' : 'Pilih produk untuk melihat kartu stok.'}
+                        />
                     ) : (
-                        <div className="overflow-x-auto rounded-md border">
-                            <table id="card-table" className="w-full text-left text-sm">
-                                <thead className="bg-muted text-muted-foreground">
-                                    <tr>
-                                        <th className="px-3 py-2 font-medium">Waktu</th>
-                                        <th className="px-3 py-2 font-medium">Jenis</th>
-                                        <th className="px-3 py-2 font-medium">Referensi</th>
-                                        <th className="px-3 py-2 text-right font-medium">Masuk/Keluar</th>
-                                        <th className="px-3 py-2 text-right font-medium">Nilai</th>
-                                        <th className="px-3 py-2 text-right font-medium">Saldo</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {movements.map((m) => (
-                                        <tr key={m.id} className="border-t">
-                                            <td className="px-3 py-2 text-xs text-muted-foreground">
-                                                {m.posted_at ? m.posted_at.slice(0, 19).replace('T', ' ') : '—'}
-                                            </td>
-                                            <td className="px-3 py-2">{TYPE_LABEL[m.movement_type] ?? m.movement_type}</td>
-                                            <td className="px-3 py-2 font-mono text-xs">{m.source_reference}</td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
-                                                {formatDecimal(m.quantity_delta, 6)}
-                                            </td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
-                                                {formatDecimal(m.value_delta, 4)}
-                                            </td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
-                                                {formatDecimal(m.quantity_after, 6)}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                        <Table id="card-table">
+                            <TableHeader>
+                                <tr>
+                                    <TableHead>Waktu</TableHead>
+                                    <TableHead>Jenis</TableHead>
+                                    <TableHead>Referensi</TableHead>
+                                    <TableHead numeric>Masuk/Keluar</TableHead>
+                                    <TableHead numeric>Nilai</TableHead>
+                                    <TableHead numeric>Saldo</TableHead>
+                                </tr>
+                            </TableHeader>
+                            <TableBody>
+                                {movements.map((m) => (
+                                    <TableRow key={m.id}>
+                                        <TableCell className="text-xs tabular-nums text-muted-foreground">
+                                            {m.posted_at ? m.posted_at.slice(0, 19).replace('T', ' ') : '—'}
+                                        </TableCell>
+                                        <TableCell>{TYPE_LABEL[m.movement_type] ?? m.movement_type}</TableCell>
+                                        <TableCell className="font-mono text-xs">{m.source_reference}</TableCell>
+                                        <TableCell numeric>
+                                            {formatDecimal(m.quantity_delta, 6)}
+                                        </TableCell>
+                                        <TableCell numeric>
+                                            {formatDecimal(m.value_delta, 4)}
+                                        </TableCell>
+                                        <TableCell numeric>
+                                            {formatDecimal(m.quantity_after, 6)}
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
                     )}
                 </section>
 
                 <section id="cost-history" className="space-y-3">
-                    <h2 className="text-lg font-medium">Histori HPP</h2>
+                    <h2 className="text-lg font-semibold">Histori HPP</h2>
 
                     {costEvents.length === 0 ? (
-                        <p
+                        <EmptyState
                             id="cost-empty"
-                            className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground"
-                        >
-                            Belum ada perubahan HPP untuk produk ini.
-                        </p>
+                            title="Belum ada perubahan HPP untuk produk ini."
+                        />
                     ) : (
-                        <div className="overflow-x-auto rounded-md border">
-                            <table id="cost-table" className="w-full text-left text-sm">
-                                <thead className="bg-muted text-muted-foreground">
-                                    <tr>
-                                        <th className="px-3 py-2 font-medium">Waktu</th>
-                                        <th className="px-3 py-2 font-medium">Jenis</th>
-                                        <th className="px-3 py-2 text-right font-medium">HPP sebelum</th>
-                                        <th className="px-3 py-2 text-right font-medium">HPP sesudah</th>
-                                        <th className="px-3 py-2 text-right font-medium">Nilai sebelum</th>
-                                        <th className="px-3 py-2 text-right font-medium">Nilai sesudah</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {costEvents.map((e) => (
-                                        <tr key={e.id} className="border-t">
-                                            <td className="px-3 py-2 text-xs text-muted-foreground">
-                                                {e.posted_at ? e.posted_at.slice(0, 19).replace('T', ' ') : '—'}
-                                            </td>
-                                            <td className="px-3 py-2">{TYPE_LABEL[e.event_type] ?? e.event_type}</td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
-                                                {formatDecimal(e.average_cost_before, 8)}
-                                            </td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
-                                                {formatDecimal(e.unit_cost_snapshot, 8)}
-                                            </td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
-                                                {formatDecimal(e.inventory_value_before, 4)}
-                                            </td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
-                                                {formatDecimal(e.inventory_value_after, 4)}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                        <Table id="cost-table">
+                            <TableHeader>
+                                <tr>
+                                    <TableHead>Waktu</TableHead>
+                                    <TableHead>Jenis</TableHead>
+                                    <TableHead numeric>HPP sebelum</TableHead>
+                                    <TableHead numeric>HPP sesudah</TableHead>
+                                    <TableHead numeric>Nilai sebelum</TableHead>
+                                    <TableHead numeric>Nilai sesudah</TableHead>
+                                </tr>
+                            </TableHeader>
+                            <TableBody>
+                                {costEvents.map((e) => (
+                                    <TableRow key={e.id}>
+                                        <TableCell className="text-xs tabular-nums text-muted-foreground">
+                                            {e.posted_at ? e.posted_at.slice(0, 19).replace('T', ' ') : '—'}
+                                        </TableCell>
+                                        <TableCell>{TYPE_LABEL[e.event_type] ?? e.event_type}</TableCell>
+                                        <TableCell numeric>
+                                            {formatDecimal(e.average_cost_before, 8)}
+                                        </TableCell>
+                                        <TableCell numeric>
+                                            {formatDecimal(e.unit_cost_snapshot, 8)}
+                                        </TableCell>
+                                        <TableCell numeric>
+                                            {formatDecimal(e.inventory_value_before, 4)}
+                                        </TableCell>
+                                        <TableCell numeric>
+                                            {formatDecimal(e.inventory_value_after, 4)}
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
                     )}
                 </section>
             </main>

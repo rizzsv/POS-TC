@@ -1,7 +1,15 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FieldError } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type NamedRow = { id: string; name: string };
 
@@ -57,71 +65,69 @@ export default function UsersIndex({ users, roles, locations, can }: Props) {
                 {can.create ? <CreateUserForm roles={roles} locations={locations} /> : null}
 
                 <section className="space-y-3">
-                    <h2 className="text-lg font-medium">Daftar pengguna</h2>
+                    <h2 className="text-lg font-semibold">Daftar pengguna</h2>
 
                     {users.length === 0 ? (
-                        <p className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-                            Belum ada pengguna yang dapat Anda lihat.
-                        </p>
+                        <EmptyState title="Belum ada pengguna yang dapat Anda lihat." />
                     ) : (
-                        <div className="overflow-x-auto rounded-md border">
-                            <table className="w-full text-left text-sm">
-                                <thead className="bg-muted text-muted-foreground">
-                                    <tr>
-                                        <th className="px-3 py-2 font-medium">Nama</th>
-                                        <th className="px-3 py-2 font-medium">Email</th>
-                                        <th className="px-3 py-2 font-medium">Status</th>
-                                        <th className="px-3 py-2 font-medium">Role</th>
-                                        <th className="px-3 py-2 font-medium">Lokasi</th>
-                                        <th className="px-3 py-2 font-medium">Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {users.map((user) => (
-                                        <tr key={user.id} className="border-t">
-                                            <td className="px-3 py-2">{user.name}</td>
-                                            <td className="px-3 py-2 text-muted-foreground">{user.email}</td>
-                                            <td className="px-3 py-2">
+                        <Table>
+                            <TableHeader>
+                                <tr>
+                                    <TableHead>Nama</TableHead>
+                                    <TableHead>Email</TableHead>
+                                    <TableHead>Status</TableHead>
+                                    <TableHead>Role</TableHead>
+                                    <TableHead>Lokasi</TableHead>
+                                    <TableHead>Aksi</TableHead>
+                                </tr>
+                            </TableHeader>
+                            <TableBody>
+                                {users.map((user) => (
+                                    <TableRow key={user.id}>
+                                        <TableCell className="font-medium">{user.name}</TableCell>
+                                        <TableCell className="text-muted-foreground">{user.email}</TableCell>
+                                        <TableCell>
+                                            <Badge variant={user.is_active ? 'success' : 'neutral'}>
                                                 {user.is_active ? 'Aktif' : 'Nonaktif'}
-                                            </td>
-                                            <td className="px-3 py-2">{user.roles.join(', ') || '—'}</td>
-                                            <td className="px-3 py-2">{user.locations.join(', ') || '—'}</td>
-                                            <td className="px-3 py-2">
-                                                <div className="flex gap-2">
-                                                    {can.update ? (
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="outline"
-                                                            onClick={() => {
-                                                                setAccessFor(null);
-                                                                setEditing(user);
-                                                            }}
-                                                        >
-                                                            Ubah
-                                                        </Button>
-                                                    ) : null}
+                                            </Badge>
+                                        </TableCell>
+                                        <TableCell>{user.roles.join(', ') || '—'}</TableCell>
+                                        <TableCell>{user.locations.join(', ') || '—'}</TableCell>
+                                        <TableCell>
+                                            <div className="flex gap-2">
+                                                {can.update ? (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() => {
+                                                            setAccessFor(null);
+                                                            setEditing(user);
+                                                        }}
+                                                    >
+                                                        Ubah
+                                                    </Button>
+                                                ) : null}
 
-                                                    {can.manage_access ? (
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            onClick={() => {
-                                                                setEditing(null);
-                                                                setAccessFor(user);
-                                                            }}
-                                                        >
-                                                            Akses
-                                                        </Button>
-                                                    ) : null}
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                                {can.manage_access ? (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        onClick={() => {
+                                                            setEditing(null);
+                                                            setAccessFor(user);
+                                                        }}
+                                                    >
+                                                        Akses
+                                                    </Button>
+                                                ) : null}
+                                            </div>
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
                     )}
                 </section>
 
@@ -139,18 +145,6 @@ export default function UsersIndex({ users, roles, locations, can }: Props) {
                 ) : null}
             </main>
         </>
-    );
-}
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-    if (!message) {
-        return null;
-    }
-
-    return (
-        <p id={id} className="text-sm text-destructive">
-            {message}
-        </p>
     );
 }
 
@@ -179,56 +173,57 @@ function CreateUserForm({ roles, locations }: { roles: NamedRow[]; locations: Na
     };
 
     return (
-        <section className="space-y-3 rounded-md border p-4">
-            <h2 className="text-lg font-medium">Tambah pengguna</h2>
+        <section className="space-y-3 rounded-lg border border-border bg-card p-4">
+            <h2 className="text-lg font-semibold">Tambah pengguna</h2>
 
             <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
                 <div className="space-y-1.5">
-                    <label htmlFor="create-name" className="text-sm font-medium">Nama</label>
-                    <input
+                    <Label htmlFor="create-name">Nama</Label>
+                    <Input
                         id="create-name"
                         value={data.name}
                         onChange={(e) => setData('name', e.target.value)}
                         aria-invalid={errors.name ? true : undefined}
-                        className="h-9 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive"
+                        aria-describedby={errors.name ? 'create-name-error' : undefined}
                     />
                     <FieldError id="create-name-error" message={errors.name} />
                 </div>
 
                 <div className="space-y-1.5">
-                    <label htmlFor="create-email" className="text-sm font-medium">Email</label>
-                    <input
+                    <Label htmlFor="create-email">Email</Label>
+                    <Input
                         id="create-email"
                         type="email"
                         value={data.email}
                         onChange={(e) => setData('email', e.target.value)}
                         aria-invalid={errors.email ? true : undefined}
-                        className="h-9 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive"
+                        aria-describedby={errors.email ? 'create-email-error' : undefined}
                     />
                     <FieldError id="create-email-error" message={errors.email} />
                 </div>
 
                 <div className="space-y-1.5">
-                    <label htmlFor="create-password" className="text-sm font-medium">Password awal</label>
-                    <input
+                    <Label htmlFor="create-password">Password awal</Label>
+                    <Input
                         id="create-password"
                         type="password"
                         autoComplete="new-password"
                         value={data.password}
                         onChange={(e) => setData('password', e.target.value)}
                         aria-invalid={errors.password ? true : undefined}
-                        className="h-9 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive"
+                        aria-describedby={errors.password ? 'create-password-error' : undefined}
                     />
                     <FieldError id="create-password-error" message={errors.password} />
                 </div>
 
                 <div className="space-y-1.5">
-                    <label htmlFor="create-phone" className="text-sm font-medium">Telepon</label>
-                    <input
+                    <Label htmlFor="create-phone">Telepon</Label>
+                    <Input
                         id="create-phone"
                         value={data.phone}
                         onChange={(e) => setData('phone', e.target.value)}
-                        className="h-9 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                        aria-invalid={errors.phone ? true : undefined}
+                        aria-describedby={errors.phone ? 'create-phone-error' : undefined}
                     />
                     <FieldError id="create-phone-error" message={errors.phone} />
                 </div>
@@ -252,7 +247,7 @@ function CreateUserForm({ roles, locations }: { roles: NamedRow[]; locations: Na
                 />
 
                 <div className="sm:col-span-2">
-                    <Button type="submit" disabled={processing}>
+                    <Button type="submit" loading={processing}>
                         {processing ? 'Menyimpan…' : 'Simpan pengguna'}
                     </Button>
                 </div>
@@ -283,9 +278,9 @@ function UpdateUserForm({ user, onClose }: { user: UserRow; onClose: () => void 
     };
 
     return (
-        <section className="space-y-3 rounded-md border p-4">
+        <section className="space-y-3 rounded-lg border border-border bg-card p-4">
             <div className="flex items-center justify-between">
-                <h2 className="text-lg font-medium">Ubah {user.name}</h2>
+                <h2 className="text-lg font-semibold">Ubah {user.name}</h2>
                 <Button type="button" size="sm" variant="ghost" onClick={onClose}>
                     Tutup
                 </Button>
@@ -293,57 +288,59 @@ function UpdateUserForm({ user, onClose }: { user: UserRow; onClose: () => void 
 
             <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
                 <div className="space-y-1.5">
-                    <label htmlFor="update-name" className="text-sm font-medium">Nama</label>
-                    <input
+                    <Label htmlFor="update-name">Nama</Label>
+                    <Input
                         id="update-name"
                         value={data.name}
                         onChange={(e) => setData('name', e.target.value)}
                         aria-invalid={errors.name ? true : undefined}
-                        className="h-9 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive"
+                        aria-describedby={errors.name ? 'update-name-error' : undefined}
                     />
                     <FieldError id="update-name-error" message={errors.name} />
                 </div>
 
                 <div className="space-y-1.5">
-                    <label htmlFor="update-email" className="text-sm font-medium">Email</label>
-                    <input
+                    <Label htmlFor="update-email">Email</Label>
+                    <Input
                         id="update-email"
                         type="email"
                         value={data.email}
                         onChange={(e) => setData('email', e.target.value)}
                         aria-invalid={errors.email ? true : undefined}
-                        className="h-9 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive"
+                        aria-describedby={errors.email ? 'update-email-error' : undefined}
                     />
                     <FieldError id="update-email-error" message={errors.email} />
                 </div>
 
                 <div className="space-y-1.5">
-                    <label htmlFor="update-phone" className="text-sm font-medium">Telepon</label>
-                    <input
+                    <Label htmlFor="update-phone">Telepon</Label>
+                    <Input
                         id="update-phone"
                         value={data.phone}
                         onChange={(e) => setData('phone', e.target.value)}
-                        className="h-9 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                        aria-invalid={errors.phone ? true : undefined}
+                        aria-describedby={errors.phone ? 'update-phone-error' : undefined}
                     />
                     <FieldError id="update-phone-error" message={errors.phone} />
                 </div>
 
                 <div className="space-y-1.5">
-                    <label htmlFor="update-active" className="text-sm font-medium">Status</label>
-                    <select
+                    <Label htmlFor="update-active">Status</Label>
+                    <NativeSelect
                         id="update-active"
                         value={data.is_active ? 'aktif' : 'nonaktif'}
                         onChange={(e) => setData('is_active', e.target.value === 'aktif')}
-                        className="h-9 w-full rounded-md border bg-background px-3 text-sm outline-none"
+                        aria-invalid={errors.is_active ? true : undefined}
+                        aria-describedby={errors.is_active ? 'update-active-error' : undefined}
                     >
                         <option value="aktif">Aktif</option>
                         <option value="nonaktif">Nonaktif</option>
-                    </select>
+                    </NativeSelect>
                     <FieldError id="update-active-error" message={errors.is_active} />
                 </div>
 
                 <div className="sm:col-span-2">
-                    <Button type="submit" disabled={processing}>
+                    <Button type="submit" loading={processing}>
                         {processing ? 'Menyimpan…' : 'Simpan perubahan'}
                     </Button>
                 </div>
@@ -385,9 +382,9 @@ function AccessForm({
     };
 
     return (
-        <section className="space-y-3 rounded-md border p-4">
+        <section className="space-y-3 rounded-lg border border-border bg-card p-4">
             <div className="flex items-center justify-between">
-                <h2 className="text-lg font-medium">Akses {user.name}</h2>
+                <h2 className="text-lg font-semibold">Akses {user.name}</h2>
                 <Button type="button" size="sm" variant="ghost" onClick={onClose}>
                     Tutup
                 </Button>
@@ -413,7 +410,7 @@ function AccessForm({
                 />
 
                 <div className="sm:col-span-2">
-                    <Button type="submit" disabled={processing}>
+                    <Button type="submit" loading={processing}>
                         {processing ? 'Menyimpan…' : 'Simpan akses'}
                     </Button>
                 </div>
@@ -443,18 +440,17 @@ function ChoiceList({
 
     return (
         <fieldset className="space-y-1.5">
-            <legend className="text-sm font-medium">{legend}</legend>
+            <legend className="text-[13px] leading-[18px] font-medium text-foreground">{legend}</legend>
 
             {options.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                     Tidak ada pilihan yang tersedia.
                 </p>
             ) : (
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                     {options.map((option) => (
-                        <label key={option.id} className="flex items-center gap-2 text-sm">
-                            <input
-                                type="checkbox"
+                        <label key={option.id} className="flex items-center gap-2 text-sm text-foreground">
+                            <Checkbox
                                 name={`${names}-${option.id}`}
                                 checked={selected.includes(option.id)}
                                 onChange={() => toggle(option.id)}
@@ -465,7 +461,7 @@ function ChoiceList({
                 </div>
             )}
 
-            {error ? <p className="text-sm text-destructive">{error}</p> : null}
+            <FieldError id={`${names}-error`} message={error} />
         </fieldset>
     );
 }

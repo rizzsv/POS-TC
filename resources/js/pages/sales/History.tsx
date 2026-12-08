@@ -1,6 +1,9 @@
 import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type SaleRow = {
     id: string;
@@ -56,8 +59,9 @@ export default function SalesHistory({ sales, filters }: Props) {
                 </header>
 
                 <section className="flex flex-wrap gap-2">
-                    <input
+                    <Input
                         id="history-search"
+                        aria-label="Cari nomor transaksi"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         onKeyDown={(e) => {
@@ -66,7 +70,7 @@ export default function SalesHistory({ sales, filters }: Props) {
                             }
                         }}
                         placeholder="Nomor transaksi"
-                        className="h-9 flex-1 rounded-md border bg-background px-3 text-sm"
+                        className="flex-1"
                     />
                     <Button type="button" variant="outline" onClick={applyFilter}>
                         Cari
@@ -74,50 +78,43 @@ export default function SalesHistory({ sales, filters }: Props) {
                 </section>
 
                 {sales.length === 0 ? (
-                    <p
-                        id="history-empty"
-                        className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground"
-                    >
-                        Tidak ada penjualan yang cocok.
-                    </p>
+                    <EmptyState id="history-empty" title="Tidak ada penjualan yang cocok." />
                 ) : (
-                    <div className="overflow-x-auto rounded-md border">
-                        <table id="history-table" className="w-full text-left text-sm">
-                            <thead className="bg-muted text-muted-foreground">
-                                <tr>
-                                    <th className="px-3 py-2 font-medium">Nomor</th>
-                                    <th className="px-3 py-2 font-medium">Tanggal</th>
-                                    <th className="px-3 py-2 text-right font-medium">Total</th>
-                                    <th className="px-3 py-2 text-right font-medium">Kembalian</th>
-                                    <th className="px-3 py-2 font-medium">Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {sales.map((row) => (
-                                    <tr key={row.id} className="border-t">
-                                        <td className="px-3 py-2 font-mono text-xs">{row.document_number}</td>
-                                        <td className="px-3 py-2">{row.transaction_date}</td>
-                                        <td className="px-3 py-2 text-right tabular-nums">
-                                            {formatDecimal(row.total_amount, 4)}
-                                        </td>
-                                        <td className="px-3 py-2 text-right tabular-nums">
-                                            {formatDecimal(row.change_amount, 4)}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="ghost"
-                                                onClick={() => router.get(`/pos/sales/${row.id}`)}
-                                            >
-                                                Struk
-                                            </Button>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                    <Table id="history-table">
+                        <TableHeader>
+                            <tr>
+                                <TableHead>Nomor</TableHead>
+                                <TableHead>Tanggal</TableHead>
+                                <TableHead numeric>Total</TableHead>
+                                <TableHead numeric>Kembalian</TableHead>
+                                <TableHead>Aksi</TableHead>
+                            </tr>
+                        </TableHeader>
+                        <TableBody>
+                            {sales.map((row) => (
+                                <TableRow key={row.id}>
+                                    <TableCell className="font-mono text-xs">{row.document_number}</TableCell>
+                                    <TableCell className="tabular-nums">{row.transaction_date}</TableCell>
+                                    <TableCell numeric>
+                                        {formatDecimal(row.total_amount, 4)}
+                                    </TableCell>
+                                    <TableCell numeric>
+                                        {formatDecimal(row.change_amount, 4)}
+                                    </TableCell>
+                                    <TableCell>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => router.get(`/pos/sales/${row.id}`)}
+                                        >
+                                            Struk
+                                        </Button>
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
                 )}
             </main>
         </>

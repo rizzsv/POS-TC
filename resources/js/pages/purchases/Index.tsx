@@ -1,7 +1,14 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { useMemo, useState } from 'react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FieldError } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type LineRow = { product_unit_id: string; quantity: string; unit_price: string };
 
@@ -165,48 +172,46 @@ export default function PurchasesIndex({ locations, suppliers, accounts, product
                 </header>
 
                 {summary ? (
-                    <section id="purchase-summary" className="space-y-2 rounded-md border border-primary/40 bg-muted p-4">
-                        <h2 className="text-lg font-medium">Pembelian berhasil — {summary.document_number}</h2>
-                        <p className="text-sm">
+                    <Alert id="purchase-summary" variant="success" className="space-y-1 p-4">
+                        <AlertTitle className="text-base font-semibold">
+                            Pembelian berhasil — {summary.document_number}
+                        </AlertTitle>
+                        <AlertDescription>
                             {summary.item_count} baris · subtotal {formatDecimal(summary.gross_amount, 4)} · ongkir{' '}
                             {formatDecimal(summary.shipping_cost, 4)} · total{' '}
                             <strong className="tabular-nums">{formatDecimal(summary.total_amount, 4)}</strong>
-                        </p>
-                    </section>
+                        </AlertDescription>
+                    </Alert>
                 ) : null}
 
                 <form onSubmit={submit} className="space-y-6" noValidate>
-                    <section className="grid gap-4 rounded-md border p-4 sm:grid-cols-3">
+                    <section className="grid gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-3">
                         <div className="space-y-1.5">
-                            <label htmlFor="buy-location" className="text-sm font-medium">
-                                Lokasi
-                            </label>
-                            <select
+                            <Label htmlFor="buy-location">Lokasi</Label>
+                            <NativeSelect
                                 id="buy-location"
                                 value={data.location_id}
                                 onChange={(e) => setData('location_id', e.target.value)}
-                                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                aria-invalid={errorFor('location_id') ? true : undefined}
+                                aria-describedby={errorFor('location_id') ? 'buy-location-error' : undefined}
                             >
                                 {locations.map((l) => (
                                     <option key={l.id} value={l.id}>
                                         {l.code} — {l.name}
                                     </option>
                                 ))}
-                            </select>
-                            {errorFor('location_id') ? (
-                                <p className="text-sm text-destructive">{errorFor('location_id')}</p>
-                            ) : null}
+                            </NativeSelect>
+                            <FieldError id="buy-location-error" message={errorFor('location_id')} />
                         </div>
 
                         <div className="space-y-1.5">
-                            <label htmlFor="buy-supplier" className="text-sm font-medium">
-                                Pemasok
-                            </label>
-                            <select
+                            <Label htmlFor="buy-supplier">Pemasok</Label>
+                            <NativeSelect
                                 id="buy-supplier"
                                 value={data.supplier_id}
                                 onChange={(e) => setData('supplier_id', e.target.value)}
-                                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                aria-invalid={errorFor('supplier_id') ? true : undefined}
+                                aria-describedby={errorFor('supplier_id') ? 'buy-supplier-error' : undefined}
                             >
                                 <option value="">Pilih pemasok</option>
                                 {suppliers.map((s) => (
@@ -214,21 +219,18 @@ export default function PurchasesIndex({ locations, suppliers, accounts, product
                                         {s.code} — {s.name}
                                     </option>
                                 ))}
-                            </select>
-                            {errorFor('supplier_id') ? (
-                                <p className="text-sm text-destructive">{errorFor('supplier_id')}</p>
-                            ) : null}
+                            </NativeSelect>
+                            <FieldError id="buy-supplier-error" message={errorFor('supplier_id')} />
                         </div>
 
                         <div className="space-y-1.5">
-                            <label htmlFor="buy-account" className="text-sm font-medium">
-                                Akun kas/bank
-                            </label>
-                            <select
+                            <Label htmlFor="buy-account">Akun kas/bank</Label>
+                            <NativeSelect
                                 id="buy-account"
                                 value={data.account_id}
                                 onChange={(e) => setData('account_id', e.target.value)}
-                                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                aria-invalid={errorFor('account_id') ? true : undefined}
+                                aria-describedby={errorFor('account_id') ? 'buy-account-error' : undefined}
                             >
                                 <option value="">Pilih akun</option>
                                 {accounts.map((a) => {
@@ -241,141 +243,128 @@ export default function PurchasesIndex({ locations, suppliers, accounts, product
                                         </option>
                                     );
                                 })}
-                            </select>
-                            {errorFor('account_id') ? (
-                                <p className="text-sm text-destructive">{errorFor('account_id')}</p>
-                            ) : null}
+                            </NativeSelect>
+                            <FieldError id="buy-account-error" message={errorFor('account_id')} />
                         </div>
 
                         <div className="space-y-1.5">
-                            <label htmlFor="buy-date" className="text-sm font-medium">
-                                Tanggal transaksi
-                            </label>
-                            <input
+                            <Label htmlFor="buy-date">Tanggal transaksi</Label>
+                            <Input
                                 id="buy-date"
                                 type="date"
                                 value={data.transaction_date}
                                 onChange={(e) => setData('transaction_date', e.target.value)}
-                                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                aria-invalid={errorFor('transaction_date') ? true : undefined}
+                                aria-describedby={errorFor('transaction_date') ? 'buy-date-error' : undefined}
                             />
-                            {errorFor('transaction_date') ? (
-                                <p className="text-sm text-destructive">{errorFor('transaction_date')}</p>
-                            ) : null}
+                            <FieldError id="buy-date-error" message={errorFor('transaction_date')} />
                         </div>
 
                         <div className="space-y-1.5">
-                            <label htmlFor="buy-shipping" className="text-sm font-medium">
-                                Ongkir (opsional)
-                            </label>
-                            <input
+                            <Label htmlFor="buy-shipping">Ongkir (opsional)</Label>
+                            <Input
                                 id="buy-shipping"
                                 inputMode="decimal"
                                 value={data.shipping_cost}
                                 onChange={(e) => setData('shipping_cost', e.target.value)}
-                                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                aria-invalid={errorFor('shipping_cost') ? true : undefined}
+                                aria-describedby={errorFor('shipping_cost') ? 'buy-shipping-error' : undefined}
+                                className="tabular-nums"
                             />
-                            {errorFor('shipping_cost') ? (
-                                <p className="text-sm text-destructive">{errorFor('shipping_cost')}</p>
-                            ) : null}
+                            <FieldError id="buy-shipping-error" message={errorFor('shipping_cost')} />
                         </div>
 
                         <div className="space-y-1.5">
-                            <label htmlFor="buy-notes" className="text-sm font-medium">
-                                Catatan
-                            </label>
-                            <input
+                            <Label htmlFor="buy-notes">Catatan</Label>
+                            <Input
                                 id="buy-notes"
                                 value={data.notes}
                                 onChange={(e) => setData('notes', e.target.value)}
-                                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                             />
                         </div>
                     </section>
 
-                    <section className="space-y-3 rounded-md border p-4">
+                    <section className="space-y-3 rounded-lg border border-border bg-card p-4">
                         <div className="flex items-center justify-between">
-                            <h2 className="text-lg font-medium">Baris barang</h2>
+                            <h2 className="text-lg font-semibold">Baris barang</h2>
                             <Button type="button" variant="outline" size="sm" onClick={addLine}>
                                 Tambah baris
                             </Button>
                         </div>
 
-                        {data.lines.map((line, index) => (
-                            <div key={index} className="grid gap-3 sm:grid-cols-4">
-                                <div className="space-y-1.5 sm:col-span-2">
-                                    <label htmlFor={`line-unit-${index}`} className="text-sm font-medium">
-                                        Produk — satuan
-                                    </label>
-                                    <select
-                                        id={`line-unit-${index}`}
-                                        value={line.product_unit_id}
-                                        onChange={(e) => updateLine(index, { product_unit_id: e.target.value })}
-                                        className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-                                    >
-                                        <option value="">Pilih produk</option>
-                                        {productUnits.map((pu) => (
-                                            <option key={pu.id} value={pu.id}>
-                                                {pu.label}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    {errorFor(`lines.${index}.product_unit_id`) ? (
-                                        <p className="text-sm text-destructive">
-                                            {errorFor(`lines.${index}.product_unit_id`)}
-                                        </p>
-                                    ) : null}
-                                </div>
+                        {data.lines.map((line, index) => {
+                            const unitErr = errorFor(`lines.${index}.product_unit_id`);
+                            const qtyErr = errorFor(`lines.${index}.quantity`);
+                            const priceErr = errorFor(`lines.${index}.unit_price`);
 
-                                <div className="space-y-1.5">
-                                    <label htmlFor={`line-qty-${index}`} className="text-sm font-medium">
-                                        Kuantitas
-                                    </label>
-                                    <input
-                                        id={`line-qty-${index}`}
-                                        inputMode="decimal"
-                                        value={line.quantity}
-                                        onChange={(e) => updateLine(index, { quantity: e.target.value })}
-                                        className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-                                    />
-                                    {errorFor(`lines.${index}.quantity`) ? (
-                                        <p className="text-sm text-destructive">{errorFor(`lines.${index}.quantity`)}</p>
-                                    ) : null}
-                                </div>
+                            return (
+                                <div key={index} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor={`line-unit-${index}`}>Produk — satuan</Label>
+                                        <NativeSelect
+                                            id={`line-unit-${index}`}
+                                            value={line.product_unit_id}
+                                            onChange={(e) => updateLine(index, { product_unit_id: e.target.value })}
+                                            aria-invalid={unitErr ? true : undefined}
+                                            aria-describedby={unitErr ? `line-unit-${index}-error` : undefined}
+                                        >
+                                            <option value="">Pilih produk</option>
+                                            {productUnits.map((pu) => (
+                                                <option key={pu.id} value={pu.id}>
+                                                    {pu.label}
+                                                </option>
+                                            ))}
+                                        </NativeSelect>
+                                        <FieldError id={`line-unit-${index}-error`} message={unitErr} />
+                                    </div>
 
-                                <div className="space-y-1.5">
-                                    <label htmlFor={`line-price-${index}`} className="text-sm font-medium">
-                                        Harga beli / satuan
-                                    </label>
-                                    <input
-                                        id={`line-price-${index}`}
-                                        inputMode="decimal"
-                                        value={line.unit_price}
-                                        onChange={(e) => updateLine(index, { unit_price: e.target.value })}
-                                        className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-                                    />
-                                    {errorFor(`lines.${index}.unit_price`) ? (
-                                        <p className="text-sm text-destructive">{errorFor(`lines.${index}.unit_price`)}</p>
-                                    ) : null}
-                                </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor={`line-qty-${index}`}>Kuantitas</Label>
+                                        <Input
+                                            id={`line-qty-${index}`}
+                                            inputMode="decimal"
+                                            value={line.quantity}
+                                            onChange={(e) => updateLine(index, { quantity: e.target.value })}
+                                            aria-invalid={qtyErr ? true : undefined}
+                                            aria-describedby={qtyErr ? `line-qty-${index}-error` : undefined}
+                                            className="tabular-nums"
+                                        />
+                                        <FieldError id={`line-qty-${index}-error`} message={qtyErr} />
+                                    </div>
 
-                                <div className="sm:col-span-4">
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="ghost"
-                                        onClick={() => removeLine(index)}
-                                        disabled={data.lines.length === 1}
-                                    >
-                                        Hapus baris
-                                    </Button>
-                                </div>
-                            </div>
-                        ))}
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor={`line-price-${index}`}>Harga beli / satuan</Label>
+                                        <Input
+                                            id={`line-price-${index}`}
+                                            inputMode="decimal"
+                                            value={line.unit_price}
+                                            onChange={(e) => updateLine(index, { unit_price: e.target.value })}
+                                            aria-invalid={priceErr ? true : undefined}
+                                            aria-describedby={priceErr ? `line-price-${index}-error` : undefined}
+                                            className="tabular-nums"
+                                        />
+                                        <FieldError id={`line-price-${index}-error`} message={priceErr} />
+                                    </div>
 
-                        {errorFor('lines') ? <p className="text-sm text-destructive">{errorFor('lines')}</p> : null}
+                                    <div className="sm:col-span-2 lg:col-span-4">
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => removeLine(index)}
+                                            disabled={data.lines.length === 1}
+                                        >
+                                            Hapus baris
+                                        </Button>
+                                    </div>
+                                </div>
+                            );
+                        })}
+
+                        <FieldError id="purchase-lines-error" message={errorFor('lines')} />
                     </section>
 
-                    <section id="purchase-totals" className="flex flex-wrap items-end justify-between gap-4 rounded-md border p-4">
+                    <section id="purchase-totals" className="flex flex-wrap items-end justify-between gap-4 rounded-lg border border-border bg-card p-4">
                         <dl className="grid gap-1 text-sm">
                             <div className="flex gap-2">
                                 <dt className="text-muted-foreground">Subtotal (preview)</dt>
@@ -385,59 +374,52 @@ export default function PurchasesIndex({ locations, suppliers, accounts, product
                                 <dt className="text-muted-foreground">Ongkir</dt>
                                 <dd className="tabular-nums">{formatDecimal(previewShipping.toFixed(4), 4)}</dd>
                             </div>
-                            <div className="flex gap-2 font-medium">
+                            <div className="flex gap-2 font-semibold">
                                 <dt>Total (preview)</dt>
                                 <dd className="tabular-nums">{formatDecimal(previewTotal.toFixed(4), 4)}</dd>
                             </div>
                         </dl>
 
-                        <Button id="purchase-submit" type="submit" disabled={processing}>
+                        <Button id="purchase-submit" type="submit" loading={processing}>
                             {processing ? 'Menyimpan…' : 'Simpan pembelian'}
                         </Button>
                     </section>
                 </form>
 
                 <section className="space-y-3">
-                    <h2 className="text-lg font-medium">Pembelian terakhir</h2>
+                    <h2 className="text-lg font-semibold">Pembelian terakhir</h2>
 
                     {recent.length === 0 ? (
-                        <p
-                            id="purchase-empty"
-                            className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground"
-                        >
-                            Belum ada pembelian.
-                        </p>
+                        <EmptyState id="purchase-empty" title="Belum ada pembelian." />
                     ) : (
-                        <div className="overflow-x-auto rounded-md border">
-                            <table id="purchase-table" className="w-full text-left text-sm">
-                                <thead className="bg-muted text-muted-foreground">
-                                    <tr>
-                                        <th className="px-3 py-2 font-medium">Nomor</th>
-                                        <th className="px-3 py-2 font-medium">Tanggal</th>
-                                        <th className="px-3 py-2 text-right font-medium">Subtotal</th>
-                                        <th className="px-3 py-2 text-right font-medium">Ongkir</th>
-                                        <th className="px-3 py-2 text-right font-medium">Total</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {recent.map((row) => (
-                                        <tr key={row.id} className="border-t">
-                                            <td className="px-3 py-2 font-mono text-xs">{row.document_number}</td>
-                                            <td className="px-3 py-2">{row.transaction_date}</td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
-                                                {formatDecimal(row.gross_amount, 4)}
-                                            </td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
-                                                {formatDecimal(row.shipping_cost, 4)}
-                                            </td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
-                                                {formatDecimal(row.total_amount, 4)}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                        <Table id="purchase-table">
+                            <TableHeader>
+                                <tr>
+                                    <TableHead>Nomor</TableHead>
+                                    <TableHead>Tanggal</TableHead>
+                                    <TableHead numeric>Subtotal</TableHead>
+                                    <TableHead numeric>Ongkir</TableHead>
+                                    <TableHead numeric>Total</TableHead>
+                                </tr>
+                            </TableHeader>
+                            <TableBody>
+                                {recent.map((row) => (
+                                    <TableRow key={row.id}>
+                                        <TableCell className="font-mono text-xs">{row.document_number}</TableCell>
+                                        <TableCell className="tabular-nums">{row.transaction_date}</TableCell>
+                                        <TableCell numeric>
+                                            {formatDecimal(row.gross_amount, 4)}
+                                        </TableCell>
+                                        <TableCell numeric>
+                                            {formatDecimal(row.shipping_cost, 4)}
+                                        </TableCell>
+                                        <TableCell numeric>
+                                            {formatDecimal(row.total_amount, 4)}
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
                     )}
                 </section>
             </main>

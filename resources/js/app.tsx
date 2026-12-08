@@ -1,29 +1,87 @@
 import { createInertiaApp, router } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
+import { useEffect } from 'react';
 import type { ComponentType } from 'react';
+import { ToastProvider, useToast } from '@/components/ui/toast';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
-const pages = import.meta.glob<{ default: ComponentType }>('./pages/**/*.tsx', {
-    eager: true,
-});
+const pages = import.meta.glob<{ default: ComponentType }>('./pages/**/*.tsx');
+
+function VisitFeedback() {
+    const { notify } = useToast();
+
+    useEffect(() => {
+        const stopHttp = router.on('httpException', ({ detail: { response } }) => {
+            // Inertia owns protocol redirects and server-rendered Inertia error pages.
+            if ('x-inertia' in response.headers) return;
+
+            switch (response.status) {
+                case 401:
+                    router.clearHistory();
+                    window.location.replace('/login');
+                    return false;
+                case 403:
+                    notify({ title: 'Anda tidak memiliki izin untuk aksi ini.',
+                        description: 'Jika hak akses Anda berubah, silakan masuk kembali.', variant: 'destructive' });
+                    return false;
+                case 419:
+                    notify({ title: 'Halaman atau sesi telah kedaluwarsa.',
+                        description: 'Muat ulang halaman sebelum mencoba lagi. Masuk kembali jika diminta.', variant: 'destructive' });
+                    return false;
+                case 409:
+                    notify({ title: 'Aksi tidak dapat diselesaikan karena terjadi konflik.',
+                        description: 'Periksa status perubahan sebelum mencoba lagi.', variant: 'destructive' });
+                    return false;
+            }
+        });
+        const stopNetwork = router.on('networkError', () => {
+            notify({ title: 'Tidak dapat terhubung ke server.',
+                description: 'Periksa koneksi dan status perubahan sebelum mencoba lagi.', variant: 'destructive' });
+            return false;
+        });
+        const stopSuccess = router.on('success', (event) => {
+            const flash = (
+                event.detail.page.props as {
+                    flash?: { status?: string | null };
+                }
+            ).flash;
+
+            if (flash?.status) {
+                notify({ title: flash.status, variant: 'success' });
+            }
+        });
+        return () => {
+            stopHttp();
+            stopNetwork();
+            stopSuccess();
+        };
+    }, [notify]);
+
+    return null;
+}
 
 createInertiaApp({
     title: (title) => (title ? `${title} — ${appName}` : appName),
-    resolve: (name) => {
+    resolve: async (name) => {
         const page = pages[`./pages/${name}.tsx`];
 
         if (!page) {
             throw new Error(`Inertia page not found: ${name}`);
         }
 
-        return page;
+        return (await page()).default;
     },
     setup({ el, App, props }) {
-        createRoot(el).render(<App {...props} />);
+        createRoot(el).render(
+            <ToastProvider>
+                <VisitFeedback />
+                <App {...props} />
+            </ToastProvider>,
+        );
     },
     progress: {
-        color: '#0f766e',
+        color: 'var(--primary)',
     },
 });
 
@@ -52,13 +110,12 @@ window.addEventListener('pageshow', (event: PageTransitionEvent) => {
  * memutuskan sendiri apakah sesi masih sah.
  */
 router.on('navigate', (event) => {
-    if (event.detail.type !== 'history') {
-        return;
-    }
+    const { page, type } = event.detail;
 
-    const target = event.detail.page?.url ?? '';
-
-    if (target.startsWith('/users')) {
+    if (type === 'history' && page.component !== 'Welcome' && page.component !== 'auth/Login') {
         window.location.reload();
+    } else if (type === 'visit' && page.component === 'auth/Login') {
+        // Logout and expired web sessions reach Login via the existing server redirect.
+        router.clearHistory();
     }
 });

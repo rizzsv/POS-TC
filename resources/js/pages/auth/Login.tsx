@@ -1,6 +1,10 @@
 import { Head, useForm } from '@inertiajs/react';
-import type { FormEvent } from 'react';
+import { useEffect, useRef, type FormEvent } from 'react';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { FieldError } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 type LoginProps = {
     status?: string | null;
@@ -12,16 +16,26 @@ export default function Login({ status }: LoginProps) {
         password: '',
     });
 
+    const submitting = useRef(false);
+    const emailInput = useRef<HTMLInputElement>(null);
+    const passwordInput = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        if (processing) return;
+        if (errors.email) emailInput.current?.focus();
+        else if (errors.password) passwordInput.current?.focus();
+    }, [errors, processing]);
+
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-
-        // Cegah submit berulang selama request berjalan.
-        if (processing) {
-            return;
-        }
+        if (submitting.current || processing) return;
 
         post('/login', {
-            onFinish: () => reset('password'),
+            onStart: () => { submitting.current = true; },
+            onFinish: () => {
+                submitting.current = false;
+                reset('password');
+            },
         });
     };
 
@@ -37,57 +51,52 @@ export default function Login({ status }: LoginProps) {
                     </p>
                 </div>
 
-                {status ? (
-                    <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
-                        {status}
-                    </p>
-                ) : null}
+                {status ? <Alert variant="info">{status}</Alert> : null}
 
                 <form onSubmit={submit} className="space-y-4" noValidate>
                     <div className="space-y-1.5">
-                        <label htmlFor="email" className="text-sm font-medium">
-                            Email
-                        </label>
-                        <input
+                        <Label htmlFor="email">Email</Label>
+                        <Input
+                            ref={emailInput}
                             id="email"
                             type="email"
+                            required
+                            inputSize="lg"
+                            className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             autoComplete="username"
                             autoFocus
                             value={data.email}
                             onChange={(e) => setData('email', e.target.value)}
                             aria-invalid={errors.email ? true : undefined}
                             aria-describedby={errors.email ? 'email-error' : undefined}
-                            className="h-9 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive"
                         />
-                        {errors.email ? (
-                            <p id="email-error" className="text-sm text-destructive">
-                                {errors.email}
-                            </p>
-                        ) : null}
+                        <FieldError id="email-error" message={errors.email} />
                     </div>
 
                     <div className="space-y-1.5">
-                        <label htmlFor="password" className="text-sm font-medium">
-                            Password
-                        </label>
-                        <input
+                        <Label htmlFor="password">Password</Label>
+                        <Input
+                            ref={passwordInput}
                             id="password"
                             type="password"
+                            required
+                            inputSize="lg"
+                            className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             autoComplete="current-password"
                             value={data.password}
                             onChange={(e) => setData('password', e.target.value)}
                             aria-invalid={errors.password ? true : undefined}
                             aria-describedby={errors.password ? 'password-error' : undefined}
-                            className="h-9 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive"
                         />
-                        {errors.password ? (
-                            <p id="password-error" className="text-sm text-destructive">
-                                {errors.password}
-                            </p>
-                        ) : null}
+                        <FieldError id="password-error" message={errors.password} />
                     </div>
 
-                    <Button type="submit" className="w-full" disabled={processing}>
+                    <Button
+                        type="submit"
+                        size="lg"
+                        className="w-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&>svg]:motion-reduce:animate-none"
+                        loading={processing}
+                    >
                         {processing ? 'Memproses…' : 'Masuk'}
                     </Button>
                 </form>

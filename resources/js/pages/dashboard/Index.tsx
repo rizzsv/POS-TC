@@ -1,6 +1,12 @@
 import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type Summary = {
     period: { from: string; to: string };
@@ -69,11 +75,15 @@ function Card({
     tone?: 'default' | 'strong' | 'negative';
 }) {
     const toneClass =
-        tone === 'strong' ? 'text-lg font-semibold' : tone === 'negative' ? 'text-lg font-semibold text-destructive' : 'text-lg font-medium';
+        tone === 'strong'
+            ? 'text-lg font-semibold text-foreground'
+            : tone === 'negative'
+              ? 'text-lg font-semibold text-destructive-text'
+              : 'text-lg font-medium text-foreground';
 
     return (
-        <div id={id} className="space-y-1 rounded-md border p-4">
-            <p className="text-xs text-muted-foreground">{label}</p>
+        <div id={id} className="space-y-1 rounded-lg border border-border bg-card p-4">
+            <p className="text-xs font-medium text-muted-foreground">{label}</p>
             <p className={`tabular-nums ${toneClass}`} data-testid={`${id}-value`}>
                 {value}
             </p>
@@ -145,45 +155,36 @@ export default function DashboardIndex({ summary, locations, filters, timezone }
                     </div>
                 </header>
 
-                <section id="dashboard-filters" className="grid gap-3 sm:grid-cols-4">
+                <section id="dashboard-filters" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="space-y-1.5">
-                        <label htmlFor="dash-from" className="text-sm font-medium">
-                            Dari tanggal
-                        </label>
-                        <input
+                        <Label htmlFor="dash-from">Dari tanggal</Label>
+                        <Input
                             id="dash-from"
                             type="date"
                             value={from}
                             onChange={(e) => setFrom(e.target.value)}
-                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                         />
                     </div>
 
                     <div className="space-y-1.5">
-                        <label htmlFor="dash-to" className="text-sm font-medium">
-                            Sampai sebelum
-                        </label>
-                        <input
+                        <Label htmlFor="dash-to">Sampai sebelum</Label>
+                        <Input
                             id="dash-to"
                             type="date"
                             value={to}
                             onChange={(e) => setTo(e.target.value)}
-                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                         />
                     </div>
 
                     <div className="space-y-1.5">
-                        <label htmlFor="dash-location" className="text-sm font-medium">
-                            Lokasi
-                        </label>
-                        <select
+                        <Label htmlFor="dash-location">Lokasi</Label>
+                        <NativeSelect
                             id="dash-location"
                             value={location}
                             onChange={(e) => {
                                 setLocation(e.target.value);
                                 apply({ location: e.target.value });
                             }}
-                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                         >
                             <option value="">Semua lokasi</option>
                             {locations.map((l) => (
@@ -191,7 +192,7 @@ export default function DashboardIndex({ summary, locations, filters, timezone }
                                     {l.code} — {l.name}
                                 </option>
                             ))}
-                        </select>
+                        </NativeSelect>
                     </div>
 
                     <div className="flex items-end">
@@ -202,16 +203,16 @@ export default function DashboardIndex({ summary, locations, filters, timezone }
                 </section>
 
                 <section className="space-y-2">
-                    <h2 className="text-lg font-medium">Penjualan dan laba</h2>
+                    <h2 className="text-lg font-semibold">Penjualan dan laba</h2>
                     {/*
                         R2: biaya operasional tidak punya location_id, sehingga
                         tidak ada alokasi per lokasi yang jujur bisa dibuat.
                     */}
                     {locationId !== '' ? (
-                        <p id="cost-location-warning" className="rounded-md border border-dashed px-4 py-3 text-sm">
+                        <Alert id="cost-location-warning" variant="info">
                             Biaya operasional belum dapat dipisahkan berdasarkan lokasi; angka biaya dan laba operasional
                             di bawah mencakup seluruh business.
-                        </p>
+                        </Alert>
                     ) : null}
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         <Card
@@ -268,7 +269,7 @@ export default function DashboardIndex({ summary, locations, filters, timezone }
                 </section>
 
                 <section className="space-y-2">
-                    <h2 className="text-lg font-medium">Persediaan, pembelian, dan kas</h2>
+                    <h2 className="text-lg font-semibold">Persediaan, pembelian, dan kas</h2>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         <Card
                             id="kpi-purchases"
@@ -302,42 +303,39 @@ export default function DashboardIndex({ summary, locations, filters, timezone }
                 </section>
 
                 <section className="space-y-3">
-                    <h2 className="text-lg font-medium">Stok minimum</h2>
+                    <h2 className="text-lg font-semibold">Stok minimum</h2>
 
                     {summary.low_stock.length === 0 ? (
-                        <p
+                        <EmptyState
                             id="low-stock-empty"
-                            className="rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground"
-                        >
-                            Tidak ada barang yang mencapai batas stok minimum.
-                        </p>
+                            title="Tidak ada barang yang mencapai batas stok minimum."
+                            className="py-6"
+                        />
                     ) : (
-                        <div className="overflow-x-auto rounded-md border">
-                            <table id="low-stock-table" className="w-full text-left text-sm">
-                                <thead className="bg-muted text-muted-foreground">
-                                    <tr>
-                                        <th className="px-3 py-2 font-medium">SKU</th>
-                                        <th className="px-3 py-2 font-medium">Barang</th>
-                                        <th className="px-3 py-2 text-right font-medium">Saldo</th>
-                                        <th className="px-3 py-2 text-right font-medium">Minimum</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {summary.low_stock.map((row) => (
-                                        <tr key={`${row.product_id}-${row.location_id}`} className="border-t">
-                                            <td className="px-3 py-2 font-mono text-xs">{row.sku}</td>
-                                            <td className="px-3 py-2">{row.name}</td>
-                                            <td className="px-3 py-2 text-right tabular-nums text-destructive">
-                                                {formatDecimal(row.quantity, 6)}
-                                            </td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
-                                                {formatDecimal(row.minimum_stock, 6)}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                        <Table id="low-stock-table">
+                            <TableHeader>
+                                <tr>
+                                    <TableHead>SKU</TableHead>
+                                    <TableHead>Barang</TableHead>
+                                    <TableHead numeric>Saldo</TableHead>
+                                    <TableHead numeric>Minimum</TableHead>
+                                </tr>
+                            </TableHeader>
+                            <TableBody>
+                                {summary.low_stock.map((row) => (
+                                    <TableRow key={`${row.product_id}-${row.location_id}`}>
+                                        <TableCell className="font-mono text-xs">{row.sku}</TableCell>
+                                        <TableCell>{row.name}</TableCell>
+                                        <TableCell numeric className="font-medium text-destructive-text">
+                                            {formatDecimal(row.quantity, 6)}
+                                        </TableCell>
+                                        <TableCell numeric>
+                                            {formatDecimal(row.minimum_stock, 6)}
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
                     )}
                 </section>
             </main>

@@ -34,7 +34,7 @@ export default function ExpenseShow({ expense }: Props) {
                 <header className="flex flex-wrap items-center justify-between gap-4">
                     <div>
                         <h1 className="text-2xl font-semibold tracking-tight">Detail Biaya</h1>
-                        <p className="text-sm text-muted-foreground">{expense.document_number}</p>
+                        <p className="font-mono text-xs text-muted-foreground">{expense.document_number}</p>
                     </div>
 
                     <Button type="button" variant="ghost" onClick={() => router.get('/expenses')}>
@@ -42,14 +42,14 @@ export default function ExpenseShow({ expense }: Props) {
                     </Button>
                 </header>
 
-                <section id="expense-detail" className="space-y-1 rounded-md border p-4 text-sm">
-                    <dl className="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-1">
+                <section id="expense-detail" className="space-y-1 rounded-lg border border-border bg-card p-4 text-sm">
+                    <dl className="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-1.5">
                         <dt className="text-muted-foreground">Nomor</dt>
                         <dd className="font-mono text-xs" id="expense-number">
                             {expense.document_number}
                         </dd>
                         <dt className="text-muted-foreground">Tanggal bayar</dt>
-                        <dd>{expense.paid_at}</dd>
+                        <dd className="tabular-nums">{expense.paid_at}</dd>
                         <dt className="text-muted-foreground">Kategori</dt>
                         <dd>{expense.category || '—'}</dd>
                         <dt className="text-muted-foreground">Sumber dana</dt>
@@ -58,7 +58,7 @@ export default function ExpenseShow({ expense }: Props) {
                         <dd>{expense.description}</dd>
                         <dt className="text-muted-foreground">Dicatat oleh</dt>
                         <dd>{expense.recorded_by || '—'}</dd>
-                        <dt className="font-medium">Nominal</dt>
+                        <dt className="font-medium text-text-secondary">Nominal</dt>
                         <dd id="expense-amount" className="text-base font-semibold tabular-nums">
                             {formatDecimal(expense.amount, 4)}
                         </dd>
