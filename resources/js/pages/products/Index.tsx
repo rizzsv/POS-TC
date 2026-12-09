@@ -102,6 +102,16 @@ export default function ProductsIndex({ products, categories, units, filters, ca
                     <Button type="submit" variant="outline">
                         Cari
                     </Button>
+                    {can.create ? (
+                        <Button
+                            id="products-import-link"
+                            type="button"
+                            variant="outline"
+                            onClick={() => router.get('/products/import')}
+                        >
+                            Impor CSV
+                        </Button>
+                    ) : null}
                 </form>
 
                 {can.create ? <CreateProductForm categories={categories} units={units} /> : null}

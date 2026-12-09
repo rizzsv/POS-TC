@@ -9,6 +9,7 @@ use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProductImportController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SaleController;
@@ -41,6 +42,17 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::middleware('permission:products.view')->group(function () {
         Route::get('/products', [ProductController::class, 'index'])->name('products.index');
+    });
+
+    // FT-19: impor master barang. Permukaan baru di halaman produk, tanpa menu
+    // tambahan. Otorisasi memakai `products.create` — impor memang membuat
+    // produk, dan tidak ada permission baru yang dibuat.
+    Route::middleware('permission:products.create')->group(function () {
+        Route::get('/products/import', [ProductImportController::class, 'index'])->name('products.import.index');
+        Route::get('/products/import/template', [ProductImportController::class, 'template'])->name('products.import.template');
+        Route::post('/products/import', [ProductImportController::class, 'store'])->name('products.import.store');
+        Route::get('/products/import/{batch}', [ProductImportController::class, 'show'])->name('products.import.show');
+        Route::post('/products/import/{batch}/post', [ProductImportController::class, 'post'])->name('products.import.post');
     });
 
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');

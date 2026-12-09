@@ -98,7 +98,13 @@ const NAV_GROUPS: NavGroup[] = [
     {
         label: 'Master Data',
         items: [
-            { label: 'Produk', href: '/products', icon: Package, permissions: ['products.view'] },
+            {
+                label: 'Produk',
+                href: '/products',
+                icon: Package,
+                permissions: ['products.view'],
+                matchPrefix: '/products/',
+            },
             { label: 'Kategori', href: '/categories', icon: Tags, permissions: ['categories.manage'] },
             { label: 'Satuan', href: '/units', icon: Ruler, permissions: ['units.manage'] },
             { label: 'Pemasok', href: '/suppliers', icon: Truck, permissions: ['suppliers.manage'] },
