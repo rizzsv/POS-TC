@@ -1,4 +1,5 @@
 import { Head, router } from '@inertiajs/react';
+import { AppShell } from '@/layouts/app-shell';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -41,22 +42,11 @@ export default function SalesHistory({ sales, filters }: Props) {
         <>
             <Head title="Histori Penjualan" />
 
-            <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-8 px-6 py-10">
-                <header className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">Histori Penjualan</h1>
-                        <p className="text-sm text-muted-foreground">Cari berdasarkan nomor transaksi.</p>
-                    </div>
-
-                    <div className="flex gap-2">
-                        <Button type="button" variant="ghost" onClick={() => router.get('/pos')}>
-                            Kasir
-                        </Button>
-                        <Button type="button" variant="ghost" onClick={() => router.get('/inventory')}>
-                            Persediaan
-                        </Button>
-                    </div>
-                </header>
+            <AppShell
+                title="Histori Penjualan"
+                subtitle="Cari berdasarkan nomor transaksi."
+            >
+                <div className="flex flex-col gap-6">
 
                 <section className="flex flex-wrap gap-2">
                     <Input
@@ -116,7 +106,8 @@ export default function SalesHistory({ sales, filters }: Props) {
                         </TableBody>
                     </Table>
                 )}
-            </main>
+                </div>
+            </AppShell>
         </>
     );
 }

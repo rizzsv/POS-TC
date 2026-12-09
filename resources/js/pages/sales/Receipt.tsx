@@ -1,4 +1,5 @@
 import { Head, router } from '@inertiajs/react';
+import { AppShell } from '@/layouts/app-shell';
 import { Button } from '@/components/ui/button';
 
 type ReceiptItem = {
@@ -56,22 +57,21 @@ export default function SaleReceipt({ sale }: Props) {
         <>
             <Head title={`Struk ${sale.document_number}`} />
 
-            <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-6 px-6 py-10 print:max-w-none print:p-0">
-                <header className="flex flex-wrap items-center justify-between gap-4 print:hidden">
-                    <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">Struk</h1>
-                        <p className="text-sm text-muted-foreground">{sale.document_number}</p>
-                    </div>
-
+            <AppShell
+                title="Struk"
+                subtitle={sale.document_number}
+                actions={
                     <div className="flex gap-2">
-                        <Button type="button" variant="outline" onClick={() => window.print()}>
+                        <Button type="button" size="sm" variant="outline" onClick={() => window.print()}>
                             Cetak
                         </Button>
-                        <Button type="button" variant="ghost" onClick={() => router.get('/pos')}>
+                        <Button type="button" size="sm" variant="ghost" onClick={() => router.get('/pos')}>
                             Kasir
                         </Button>
                     </div>
-                </header>
+                }
+            >
+                <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 print:max-w-none print:gap-0">
 
                 <article
                     id="receipt"
@@ -165,7 +165,8 @@ export default function SaleReceipt({ sale }: Props) {
                         Terima kasih.
                     </p>
                 </article>
-            </main>
+                </div>
+            </AppShell>
         </>
     );
 }

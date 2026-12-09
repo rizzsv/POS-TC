@@ -1,4 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
+import { AppShell } from '@/layouts/app-shell';
 import type { FormEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -47,34 +48,11 @@ export default function SuppliersIndex({ suppliers, can }: Props) {
         <>
             <Head title="Pemasok" />
 
-            <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col gap-8 px-6 py-10">
-                <header className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">Pemasok</h1>
-                        <p className="text-sm text-muted-foreground">
-                            Data pemasok dipakai pada transaksi pembelian.
-                        </p>
-                    </div>
-
-                    <div className="flex gap-2">
-                        <Button type="button" variant="ghost" onClick={() => router.get('/products')}>
-                            Produk
-                        </Button>
-                        <Button type="button" variant="ghost" onClick={() => router.get('/accounts')}>
-                            Kas &amp; Bank
-                        </Button>
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                router.post('/logout');
-                            }}
-                        >
-                            <Button type="submit" variant="outline">
-                                Keluar
-                            </Button>
-                        </form>
-                    </div>
-                </header>
+            <AppShell
+                title="Pemasok"
+                subtitle="Data pemasok dipakai pada transaksi pembelian."
+            >
+                <div className="flex flex-col gap-6">
 
                 {can.manage ? (
                     <section className="space-y-3 rounded-lg border border-border bg-card p-4">
@@ -224,7 +202,8 @@ export default function SuppliersIndex({ suppliers, can }: Props) {
                         </Table>
                     )}
                 </section>
-            </main>
+                </div>
+            </AppShell>
         </>
     );
 }

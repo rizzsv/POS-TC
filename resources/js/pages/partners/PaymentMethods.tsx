@@ -1,4 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
+import { AppShell } from '@/layouts/app-shell';
 import type { FormEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -52,34 +53,11 @@ export default function PaymentMethodsIndex({ paymentMethods, can }: Props) {
         <>
             <Head title="Metode Pembayaran" />
 
-            <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-8 px-6 py-10">
-                <header className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">Metode Pembayaran</h1>
-                        <p className="text-sm text-muted-foreground">
-                            Metode yang tersedia saat mencatat pembayaran penjualan dan pembelian.
-                        </p>
-                    </div>
-
-                    <div className="flex gap-2">
-                        <Button type="button" variant="ghost" onClick={() => router.get('/accounts')}>
-                            Kas &amp; Bank
-                        </Button>
-                        <Button type="button" variant="ghost" onClick={() => router.get('/expense-categories')}>
-                            Kategori Biaya
-                        </Button>
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                router.post('/logout');
-                            }}
-                        >
-                            <Button type="submit" variant="outline">
-                                Keluar
-                            </Button>
-                        </form>
-                    </div>
-                </header>
+            <AppShell
+                title="Metode Pembayaran"
+                subtitle="Metode yang tersedia saat mencatat pembayaran penjualan dan pembelian."
+            >
+                <div className="flex flex-col gap-6">
 
                 {can.manage ? (
                     <section className="space-y-3 rounded-lg border border-border bg-card p-4">
@@ -192,7 +170,8 @@ export default function PaymentMethodsIndex({ paymentMethods, can }: Props) {
                         </Table>
                     )}
                 </section>
-            </main>
+                </div>
+            </AppShell>
         </>
     );
 }

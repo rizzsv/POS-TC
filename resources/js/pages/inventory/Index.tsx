@@ -1,4 +1,5 @@
 import { Head, router } from '@inertiajs/react';
+import { AppShell } from '@/layouts/app-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -57,31 +58,11 @@ export default function InventoryIndex({ balances, locations, categories, filter
         <>
             <Head title="Persediaan" />
 
-            <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col gap-8 px-6 py-10">
-                <header className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">Persediaan</h1>
-                        <p className="text-sm text-muted-foreground">
-                            Saldo barang per lokasi. Angka mengikuti ledger mutasi stok.
-                        </p>
-                    </div>
-
-                    <div className="flex gap-2">
-                        <Button type="button" variant="ghost" onClick={() => router.get('/products')}>
-                            Produk
-                        </Button>
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                router.post('/logout');
-                            }}
-                        >
-                            <Button type="submit" variant="outline">
-                                Keluar
-                            </Button>
-                        </form>
-                    </div>
-                </header>
+            <AppShell
+                title="Persediaan"
+                subtitle="Saldo barang per lokasi. Angka mengikuti ledger mutasi stok."
+            >
+                <div className="flex flex-col gap-6">
 
                 <section className="grid gap-4 sm:grid-cols-3">
                     <div className="space-y-1.5">
@@ -205,7 +186,8 @@ export default function InventoryIndex({ balances, locations, categories, filter
                         Anda hanya dapat melihat persediaan.
                     </p>
                 ) : null}
-            </main>
+                </div>
+            </AppShell>
         </>
     );
 }

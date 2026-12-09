@@ -1,4 +1,5 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
+import { AppShell } from '@/layouts/app-shell';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -41,26 +42,11 @@ export default function UsersIndex({ users, roles, locations, can }: Props) {
         <>
             <Head title="Pengguna" />
 
-            <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-8 px-6 py-10">
-                <header className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">Pengguna</h1>
-                        <p className="text-sm text-muted-foreground">
-                            Kelola akun, role, dan akses lokasi pada business Anda.
-                        </p>
-                    </div>
-
-                    <form
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            router.post('/logout');
-                        }}
-                    >
-                        <Button type="submit" variant="outline">
-                            Keluar
-                        </Button>
-                    </form>
-                </header>
+            <AppShell
+                title="Pengguna"
+                subtitle="Kelola akun, role, dan akses lokasi pada business Anda."
+            >
+                <div className="flex flex-col gap-6">
 
                 {can.create ? <CreateUserForm roles={roles} locations={locations} /> : null}
 
@@ -143,7 +129,8 @@ export default function UsersIndex({ users, roles, locations, can }: Props) {
                         onClose={() => setAccessFor(null)}
                     />
                 ) : null}
-            </main>
+                </div>
+            </AppShell>
         </>
     );
 }

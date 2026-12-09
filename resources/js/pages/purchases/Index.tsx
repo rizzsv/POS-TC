@@ -1,4 +1,5 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
+import { AppShell } from '@/layouts/app-shell';
 import type { FormEvent } from 'react';
 import { useMemo, useState } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -142,34 +143,11 @@ export default function PurchasesIndex({ locations, suppliers, accounts, product
         <>
             <Head title="Pembelian" />
 
-            <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col gap-8 px-6 py-10">
-                <header className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">Pembelian</h1>
-                        <p className="text-sm text-muted-foreground">
-                            Satu simpan mencatat barang masuk, HPP baru, dan kas keluar.
-                        </p>
-                    </div>
-
-                    <div className="flex gap-2">
-                        <Button type="button" variant="ghost" onClick={() => router.get('/products')}>
-                            Produk
-                        </Button>
-                        <Button type="button" variant="ghost" onClick={() => router.get('/inventory')}>
-                            Persediaan
-                        </Button>
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                router.post('/logout');
-                            }}
-                        >
-                            <Button type="submit" variant="outline">
-                                Keluar
-                            </Button>
-                        </form>
-                    </div>
-                </header>
+            <AppShell
+                title="Pembelian"
+                subtitle="Satu simpan mencatat barang masuk, HPP baru, dan kas keluar."
+            >
+                <div className="flex flex-col gap-6">
 
                 {summary ? (
                     <Alert id="purchase-summary" variant="success" className="space-y-1 p-4">
@@ -422,7 +400,8 @@ export default function PurchasesIndex({ locations, suppliers, accounts, product
                         </Table>
                     )}
                 </section>
-            </main>
+                </div>
+            </AppShell>
         </>
     );
 }

@@ -1,4 +1,5 @@
 import { Head, router } from '@inertiajs/react';
+import { AppShell } from '@/layouts/app-shell';
 import { Button } from '@/components/ui/button';
 
 type Props = {
@@ -30,17 +31,16 @@ export default function ExpenseShow({ expense }: Props) {
         <>
             <Head title={`Biaya ${expense.document_number}`} />
 
-            <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-6 px-6 py-10">
-                <header className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">Detail Biaya</h1>
-                        <p className="font-mono text-xs text-muted-foreground">{expense.document_number}</p>
-                    </div>
-
-                    <Button type="button" variant="ghost" onClick={() => router.get('/expenses')}>
+            <AppShell
+                title="Detail Biaya"
+                subtitle={expense.document_number}
+                actions={
+                    <Button type="button" size="sm" variant="outline" onClick={() => router.get('/expenses')}>
                         Kembali
                     </Button>
-                </header>
+                }
+            >
+                <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
 
                 <section id="expense-detail" className="space-y-1 rounded-lg border border-border bg-card p-4 text-sm">
                     <dl className="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-1.5">
@@ -64,7 +64,8 @@ export default function ExpenseShow({ expense }: Props) {
                         </dd>
                     </dl>
                 </section>
-            </main>
+                </div>
+            </AppShell>
         </>
     );
 }

@@ -1,4 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
+import { AppShell } from '@/layouts/app-shell';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
@@ -67,40 +68,28 @@ export default function ProductsIndex({ products, categories, units, filters, ca
         <>
             <Head title="Produk" />
 
-            <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-8 px-6 py-10">
-                <header className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">Produk</h1>
-                        <p className="text-sm text-muted-foreground">
-                            Kelola barang, satuan, dan harga pada business Anda.
-                        </p>
-                    </div>
+            <AppShell
+                title="Produk"
+                subtitle="Kelola barang, satuan, dan harga pada business Anda."
+                actions={
+                    can.manage_categories || can.manage_units ? (
+                        <div className="flex gap-2">
+                            {can.manage_categories ? (
+                                <Button type="button" size="sm" variant="outline" onClick={() => router.get('/categories')}>
+                                    Kategori
+                                </Button>
+                            ) : null}
 
-                    <div className="flex gap-2">
-                        {can.manage_categories ? (
-                            <Button type="button" variant="ghost" onClick={() => router.get('/categories')}>
-                                Kategori
-                            </Button>
-                        ) : null}
-
-                        {can.manage_units ? (
-                            <Button type="button" variant="ghost" onClick={() => router.get('/units')}>
-                                Satuan
-                            </Button>
-                        ) : null}
-
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                router.post('/logout');
-                            }}
-                        >
-                            <Button type="submit" variant="outline">
-                                Keluar
-                            </Button>
-                        </form>
-                    </div>
-                </header>
+                            {can.manage_units ? (
+                                <Button type="button" size="sm" variant="outline" onClick={() => router.get('/units')}>
+                                    Satuan
+                                </Button>
+                            ) : null}
+                        </div>
+                    ) : undefined
+                }
+            >
+                <div className="flex flex-col gap-6">
 
                 <form onSubmit={submitSearch} className="flex flex-wrap gap-2">
                     <input
@@ -240,7 +229,8 @@ export default function ProductsIndex({ products, categories, units, filters, ca
                         onClose={() => setUnitsFor(null)}
                     />
                 ) : null}
-            </main>
+                </div>
+            </AppShell>
         </>
     );
 }

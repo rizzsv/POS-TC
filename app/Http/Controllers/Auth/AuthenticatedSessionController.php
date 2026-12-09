@@ -68,7 +68,15 @@ class AuthenticatedSessionController extends Controller
 
         $user->forceFill(['last_login_at' => now()])->save();
 
-        return redirect()->intended(route('users.index'));
+        $fallback = match (true) {
+            $user->hasPermission('dashboard.view') => route('dashboard.index'),
+            $user->hasAnyPermission(['users.view', 'users.create', 'users.update', 'users.manage_access']) => route('users.index'),
+            $user->hasPermission('sales.manage') => route('sales.index'),
+            $user->hasPermission('products.view') => route('products.index'),
+            default => route('home'),
+        };
+
+        return redirect()->intended($fallback);
     }
 
     public function destroy(Request $request): RedirectResponse

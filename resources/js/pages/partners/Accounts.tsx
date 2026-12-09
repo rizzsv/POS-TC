@@ -1,4 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
+import { AppShell } from '@/layouts/app-shell';
 import type { FormEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -48,34 +49,11 @@ export default function AccountsIndex({ accounts, can }: Props) {
         <>
             <Head title="Kas & Bank" />
 
-            <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-8 px-6 py-10">
-                <header className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">Kas &amp; Bank</h1>
-                        <p className="text-sm text-muted-foreground">
-                            Akun sumber dan tujuan uang pada transaksi. Saldo tidak diisi di sini.
-                        </p>
-                    </div>
-
-                    <div className="flex gap-2">
-                        <Button type="button" variant="ghost" onClick={() => router.get('/products')}>
-                            Produk
-                        </Button>
-                        <Button type="button" variant="ghost" onClick={() => router.get('/suppliers')}>
-                            Pemasok
-                        </Button>
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                router.post('/logout');
-                            }}
-                        >
-                            <Button type="submit" variant="outline">
-                                Keluar
-                            </Button>
-                        </form>
-                    </div>
-                </header>
+            <AppShell
+                title="Kas & Bank"
+                subtitle="Akun sumber dan tujuan uang pada transaksi. Saldo tidak diisi di sini."
+            >
+                <div className="flex flex-col gap-6">
 
                 {can.manage ? (
                     <section className="space-y-3 rounded-lg border border-border bg-card p-4">
@@ -186,7 +164,8 @@ export default function AccountsIndex({ accounts, can }: Props) {
                         </Table>
                     )}
                 </section>
-            </main>
+                </div>
+            </AppShell>
         </>
     );
 }

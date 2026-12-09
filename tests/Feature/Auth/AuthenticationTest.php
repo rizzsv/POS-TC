@@ -178,4 +178,62 @@ class AuthenticationTest extends TestCase
 
         $this->assertNotNull(User::query()->whereKey($owner->id)->first()->last_login_at);
     }
+
+    public function test_login_redirects_user_with_dashboard_view_to_dashboard(): void
+    {
+        $business = $this->makeBusiness();
+        $role = $this->makeRole($business, 'OwnerDash', ['dashboard.view']);
+        $user = $this->makeUser($business, [$role]);
+
+        $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ])->assertRedirect(route('dashboard.index'));
+    }
+
+    public function test_login_does_not_redirect_user_without_dashboard_view_to_dashboard(): void
+    {
+        $business = $this->makeBusiness();
+        $role = $this->makeRole($business, 'AdminUserOnly', ['users.view']);
+        $user = $this->makeUser($business, [$role]);
+
+        $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ])->assertRedirect(route('users.index'));
+
+        $this->get('/dashboard')->assertForbidden();
+    }
+
+    public function test_login_respects_intended_url_over_default_dashboard_redirect(): void
+    {
+        $business = $this->makeBusiness();
+        $role = $this->makeRole($business, 'OwnerFull', ['dashboard.view', 'users.view']);
+        $user = $this->makeUser($business, [$role]);
+
+        $this->get('/users')->assertRedirect(route('login'));
+
+        $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ])->assertRedirect(route('users.index'));
+    }
+
+    public function test_authenticated_inertia_response_shares_minimal_auth_props_without_sensitive_fields(): void
+    {
+        $business = $this->makeBusiness();
+        $role = $this->makeRole($business, 'ViewerUsers', ['users.view']);
+        $user = $this->makeUser($business, [$role]);
+        $user->forceFill(['name' => 'Budi Viewer'])->save();
+
+        $response = $this->actAsAuthenticated($user)->get('/users');
+
+        $response->assertOk()->assertInertia(function (\Inertia\Testing\AssertableInertia $page): void {
+            $page->where('auth.user', ['name' => 'Budi Viewer'])
+                ->where('auth.permissions', ['users.view'])
+                ->missing('auth.user.email')
+                ->missing('auth.user.password_hash')
+                ->missing('auth.user.business_id');
+        });
+    }
 }

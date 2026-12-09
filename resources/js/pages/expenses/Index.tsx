@@ -1,4 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
+import { AppShell } from '@/layouts/app-shell';
 import type { FormEvent } from 'react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -89,34 +90,11 @@ export default function ExpensesIndex({ expenses, accounts, categories, filters,
         <>
             <Head title="Biaya" />
 
-            <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col gap-8 px-6 py-10">
-                <header className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">Biaya</h1>
-                        <p className="text-sm text-muted-foreground">
-                            Pengeluaran operasional yang sudah dibayar. Setiap biaya mengurangi kas/bank.
-                        </p>
-                    </div>
-
-                    <div className="flex gap-2">
-                        <Button type="button" variant="ghost" onClick={() => router.get('/pos')}>
-                            Kasir
-                        </Button>
-                        <Button type="button" variant="ghost" onClick={() => router.get('/purchases')}>
-                            Pembelian
-                        </Button>
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                router.post('/logout');
-                            }}
-                        >
-                            <Button type="submit" variant="outline">
-                                Keluar
-                            </Button>
-                        </form>
-                    </div>
-                </header>
+            <AppShell
+                title="Biaya"
+                subtitle="Pengeluaran operasional yang sudah dibayar. Setiap biaya mengurangi kas/bank."
+            >
+                <div className="flex flex-col gap-6">
 
                 <section id="account-balances" className="space-y-2 rounded-lg border border-border bg-card p-4">
                     <h2 className="text-sm font-semibold">Saldo akun (dari ledger)</h2>
@@ -321,7 +299,8 @@ export default function ExpensesIndex({ expenses, accounts, categories, filters,
                         </Table>
                     )}
                 </section>
-            </main>
+                </div>
+            </AppShell>
         </>
     );
 }

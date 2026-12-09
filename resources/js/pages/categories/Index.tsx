@@ -1,4 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
+import { AppShell } from '@/layouts/app-shell';
 import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 
@@ -34,31 +35,16 @@ export default function CategoriesIndex({ categories, can }: Props) {
         <>
             <Head title="Kategori" />
 
-            <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-8 px-6 py-10">
-                <header className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">Kategori</h1>
-                        <p className="text-sm text-muted-foreground">
-                            Kategori dipakai untuk tampilan, pencarian, dan filter produk.
-                        </p>
-                    </div>
-
-                    <div className="flex gap-2">
-                        <Button type="button" variant="ghost" onClick={() => router.get('/products')}>
-                            Produk
-                        </Button>
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                router.post('/logout');
-                            }}
-                        >
-                            <Button type="submit" variant="outline">
-                                Keluar
-                            </Button>
-                        </form>
-                    </div>
-                </header>
+            <AppShell
+                title="Kategori"
+                subtitle="Kategori dipakai untuk tampilan, pencarian, dan filter produk."
+                actions={
+                    <Button type="button" size="sm" variant="outline" onClick={() => router.get('/products')}>
+                        Produk
+                    </Button>
+                }
+            >
+                <div className="flex flex-col gap-6">
 
                 {can.manage ? (
                     <section className="space-y-3 rounded-md border p-4">
@@ -156,7 +142,8 @@ export default function CategoriesIndex({ categories, can }: Props) {
                         </div>
                     )}
                 </section>
-            </main>
+                </div>
+            </AppShell>
         </>
     );
 }

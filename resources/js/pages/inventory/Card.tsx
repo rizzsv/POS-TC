@@ -1,4 +1,5 @@
 import { Head, router } from '@inertiajs/react';
+import { AppShell } from '@/layouts/app-shell';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Label } from '@/components/ui/label';
@@ -65,31 +66,16 @@ export default function InventoryCard({ locations, products, filters, product, b
         <>
             <Head title="Kartu Stok" />
 
-            <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col gap-8 px-6 py-10">
-                <header className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">Kartu Stok</h1>
-                        <p className="text-sm text-muted-foreground">
-                            Seluruh mutasi stok beserta saldo berjalan.
-                        </p>
-                    </div>
-
-                    <div className="flex gap-2">
-                        <Button type="button" variant="ghost" onClick={() => router.get('/inventory')}>
-                            Persediaan
-                        </Button>
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                router.post('/logout');
-                            }}
-                        >
-                            <Button type="submit" variant="outline">
-                                Keluar
-                            </Button>
-                        </form>
-                    </div>
-                </header>
+            <AppShell
+                title="Kartu Stok"
+                subtitle="Seluruh mutasi stok beserta saldo berjalan."
+                actions={
+                    <Button type="button" size="sm" variant="outline" onClick={() => router.get('/inventory')}>
+                        Persediaan
+                    </Button>
+                }
+            >
+                <div className="flex flex-col gap-6">
 
                 <section className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-1.5">
@@ -235,7 +221,8 @@ export default function InventoryCard({ locations, products, filters, product, b
                         </Table>
                     )}
                 </section>
-            </main>
+                </div>
+            </AppShell>
         </>
     );
 }
