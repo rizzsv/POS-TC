@@ -13,7 +13,7 @@ type ProductUnitRow = {
     unit_id: string;
     conversion_factor: string;
     is_base_unit: boolean;
-    purchase_price: string;
+    purchase_price?: string;
     sale_price: string;
     unit: { id: string; code: string; name: string } | null;
 };
@@ -51,6 +51,7 @@ type Props = {
         delete: boolean;
         manage_units: boolean;
         manage_categories: boolean;
+        view_cost: boolean;
     };
 };
 
@@ -114,7 +115,13 @@ export default function ProductsIndex({ products, categories, units, filters, ca
                     ) : null}
                 </form>
 
-                {can.create ? <CreateProductForm categories={categories} units={units} /> : null}
+                {can.create ? (
+                    <CreateProductForm
+                        categories={categories}
+                        units={units}
+                        canViewPurchasePrice={can.view_cost}
+                    />
+                ) : null}
 
                 <section className="space-y-3">
                     <h2 className="text-lg font-medium">Daftar produk</h2>
@@ -227,6 +234,7 @@ export default function ProductsIndex({ products, categories, units, filters, ca
                     <UpdateProductForm
                         product={editing}
                         categories={categories}
+                        canViewPurchasePrice={can.view_cost}
                         onClose={() => setEditing(null)}
                     />
                 ) : null}
@@ -236,6 +244,7 @@ export default function ProductsIndex({ products, categories, units, filters, ca
                         product={unitsFor}
                         units={units}
                         canUpdate={can.update}
+                        canViewPurchasePrice={can.view_cost}
                         onClose={() => setUnitsFor(null)}
                     />
                 ) : null}
@@ -287,8 +296,16 @@ function FieldError({ message }: { message?: string }) {
     return <p className="text-sm text-destructive">{message}</p>;
 }
 
-function CreateProductForm({ categories, units }: { categories: NamedRow[]; units: UnitRow[] }) {
-    const { data, setData, post, processing, errors, reset } = useForm({
+function CreateProductForm({
+    categories,
+    units,
+    canViewPurchasePrice,
+}: {
+    categories: NamedRow[];
+    units: UnitRow[];
+    canViewPurchasePrice: boolean;
+}) {
+    const { data, setData, post, processing, errors, reset, transform } = useForm({
         sku: '',
         name: '',
         description: '',
@@ -305,6 +322,15 @@ function CreateProductForm({ categories, units }: { categories: NamedRow[]; unit
         if (processing) {
             return;
         }
+
+        transform((formData) => {
+            if (canViewPurchasePrice) {
+                return formData;
+            }
+
+            const { purchase_price: _omitted, ...rest } = formData;
+            return rest;
+        });
 
         post('/products', { preserveScroll: true, onSuccess: () => reset() });
     };
@@ -398,20 +424,22 @@ function CreateProductForm({ categories, units }: { categories: NamedRow[]; unit
                     <FieldError message={errors.minimum_stock} />
                 </div>
 
-                <div className="space-y-1.5">
-                    <label htmlFor="create-purchase" className="text-sm font-medium">
-                        Harga beli acuan
-                    </label>
-                    <input
-                        id="create-purchase"
-                        value={data.purchase_price}
-                        onChange={(e) => setData('purchase_price', e.target.value)}
-                        inputMode="decimal"
-                        aria-invalid={errors.purchase_price ? true : undefined}
-                        className="h-9 w-full rounded-md border bg-background px-3 text-sm aria-invalid:border-destructive"
-                    />
-                    <FieldError message={errors.purchase_price} />
-                </div>
+                {canViewPurchasePrice ? (
+                    <div className="space-y-1.5">
+                        <label htmlFor="create-purchase" className="text-sm font-medium">
+                            Harga beli acuan
+                        </label>
+                        <input
+                            id="create-purchase"
+                            value={data.purchase_price}
+                            onChange={(e) => setData('purchase_price', e.target.value)}
+                            inputMode="decimal"
+                            aria-invalid={errors.purchase_price ? true : undefined}
+                            className="h-9 w-full rounded-md border bg-background px-3 text-sm aria-invalid:border-destructive"
+                        />
+                        <FieldError message={errors.purchase_price} />
+                    </div>
+                ) : null}
 
                 <div className="space-y-1.5">
                     <label htmlFor="create-sale" className="text-sm font-medium">
@@ -441,15 +469,17 @@ function CreateProductForm({ categories, units }: { categories: NamedRow[]; unit
 function UpdateProductForm({
     product,
     categories,
+    canViewPurchasePrice,
     onClose,
 }: {
     product: ProductRow;
     categories: NamedRow[];
+    canViewPurchasePrice: boolean;
     onClose: () => void;
 }) {
     const base = product.product_units.find((row) => row.is_base_unit);
 
-    const { data, setData, put, processing, errors } = useForm({
+    const { data, setData, put, processing, errors, transform } = useForm({
         sku: product.sku,
         name: product.name,
         description: product.description ?? '',
@@ -466,6 +496,15 @@ function UpdateProductForm({
         if (processing) {
             return;
         }
+
+        transform((formData) => {
+            if (canViewPurchasePrice) {
+                return formData;
+            }
+
+            const { purchase_price: _omitted, ...rest } = formData;
+            return rest;
+        });
 
         put(`/products/${product.id}`, { preserveScroll: true, onSuccess: () => onClose() });
     };
@@ -543,20 +582,22 @@ function UpdateProductForm({
                     <FieldError message={errors.minimum_stock} />
                 </div>
 
-                <div className="space-y-1.5">
-                    <label htmlFor="update-purchase" className="text-sm font-medium">
-                        Harga beli acuan
-                    </label>
-                    <input
-                        id="update-purchase"
-                        value={data.purchase_price}
-                        onChange={(e) => setData('purchase_price', e.target.value)}
-                        inputMode="decimal"
-                        aria-invalid={errors.purchase_price ? true : undefined}
-                        className="h-9 w-full rounded-md border bg-background px-3 text-sm aria-invalid:border-destructive"
-                    />
-                    <FieldError message={errors.purchase_price} />
-                </div>
+                {canViewPurchasePrice ? (
+                    <div className="space-y-1.5">
+                        <label htmlFor="update-purchase" className="text-sm font-medium">
+                            Harga beli acuan
+                        </label>
+                        <input
+                            id="update-purchase"
+                            value={data.purchase_price}
+                            onChange={(e) => setData('purchase_price', e.target.value)}
+                            inputMode="decimal"
+                            aria-invalid={errors.purchase_price ? true : undefined}
+                            className="h-9 w-full rounded-md border bg-background px-3 text-sm aria-invalid:border-destructive"
+                        />
+                        <FieldError message={errors.purchase_price} />
+                    </div>
+                ) : null}
 
                 <div className="space-y-1.5">
                     <label htmlFor="update-sale" className="text-sm font-medium">
@@ -596,11 +637,13 @@ function ProductUnitsPanel({
     product,
     units,
     canUpdate,
+    canViewPurchasePrice,
     onClose,
 }: {
     product: ProductRow;
     units: UnitRow[];
     canUpdate: boolean;
+    canViewPurchasePrice: boolean;
     onClose: () => void;
 }) {
     return (
@@ -618,7 +661,9 @@ function ProductUnitsPanel({
                         <tr>
                             <th className="px-3 py-2 font-medium">Satuan</th>
                             <th className="px-3 py-2 font-medium">Faktor</th>
-                            <th className="px-3 py-2 font-medium">Harga beli</th>
+                            {canViewPurchasePrice ? (
+                                <th className="px-3 py-2 font-medium">Harga beli</th>
+                            ) : null}
                             <th className="px-3 py-2 font-medium">Harga jual</th>
                             <th className="px-3 py-2 font-medium">Aksi</th>
                         </tr>
@@ -635,7 +680,13 @@ function ProductUnitsPanel({
                                 <td className="px-3 py-2 font-mono text-xs">
                                     {Number(row.conversion_factor)}
                                 </td>
-                                <td className="px-3 py-2">{formatMoney(row.purchase_price)}</td>
+                                {canViewPurchasePrice ? (
+                                    <td className="px-3 py-2">
+                                        {row.purchase_price !== undefined
+                                            ? formatMoney(row.purchase_price)
+                                            : '—'}
+                                    </td>
+                                ) : null}
                                 <td className="px-3 py-2">{formatMoney(row.sale_price)}</td>
                                 <td className="px-3 py-2">
                                     {canUpdate && !row.is_base_unit ? (

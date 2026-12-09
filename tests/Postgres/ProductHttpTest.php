@@ -51,6 +51,86 @@ class ProductHttpTest extends TestCase
         $this->get('/products')->assertRedirect('/login');
     }
 
+    /**
+     * AC-SEC-02: pengguna dengan `dashboard.view` menerima `purchase_price`
+     * pada payload Inertia `/products`.
+     */
+    public function test_products_index_exposes_purchase_price_for_user_with_dashboard_view(): void
+    {
+        [$business, $user] = $this->userWithOnly(['products.view', 'dashboard.view']);
+        $unit = $this->unit($business, 'PCS');
+
+        $product = Product::query()->create([
+            'id' => (string) Str::orderedUuid(),
+            'business_id' => $business->id,
+            'base_unit_id' => $unit->id,
+            'sku' => 'SKU-SEC-ALLOW',
+            'name' => 'Produk Dengan HPP',
+            'is_active' => true,
+        ]);
+
+        ProductUnit::query()->create([
+            'id' => (string) Str::orderedUuid(),
+            'product_id' => $product->id,
+            'unit_id' => $unit->id,
+            'conversion_factor' => 1,
+            'is_base_unit' => true,
+            'allows_decimal' => false,
+            'purchase_price' => '12500.0000',
+            'sale_price' => '18000.0000',
+            'is_active' => true,
+        ]);
+
+        $response = $this->actAs($user)->get('/products');
+
+        $response->assertOk();
+
+        $body = (string) $response->getContent();
+        $this->assertStringContainsString('purchase_price', $body);
+        $this->assertStringContainsString('12500.0000', $body);
+        $this->assertStringContainsString('18000.0000', $body);
+    }
+
+    /**
+     * AC-SEC-02: pengguna tanpa `dashboard.view` tidak boleh menerima key
+     * maupun nilai `purchase_price` pada raw Inertia response `/products`.
+     */
+    public function test_products_index_omits_purchase_price_for_user_without_dashboard_view(): void
+    {
+        [$business, $user] = $this->userWithOnly(['products.view']);
+        $unit = $this->unit($business, 'PCS');
+
+        $product = Product::query()->create([
+            'id' => (string) Str::orderedUuid(),
+            'business_id' => $business->id,
+            'base_unit_id' => $unit->id,
+            'sku' => 'SKU-SEC-DENY',
+            'name' => 'Produk Tanpa HPP',
+            'is_active' => true,
+        ]);
+
+        ProductUnit::query()->create([
+            'id' => (string) Str::orderedUuid(),
+            'product_id' => $product->id,
+            'unit_id' => $unit->id,
+            'conversion_factor' => 1,
+            'is_base_unit' => true,
+            'allows_decimal' => false,
+            'purchase_price' => '12500.0000',
+            'sale_price' => '18000.0000',
+            'is_active' => true,
+        ]);
+
+        $response = $this->actAs($user)->get('/products');
+
+        $response->assertOk();
+
+        $body = (string) $response->getContent();
+        $this->assertStringNotContainsString('purchase_price', $body);
+        $this->assertStringNotContainsString('12500', $body);
+        $this->assertStringContainsString('18000.0000', $body);
+    }
+
     // ------------------------------------------- authorization: mutasi tanpa hak
 
     /**

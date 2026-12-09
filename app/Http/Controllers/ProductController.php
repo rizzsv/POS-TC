@@ -30,10 +30,25 @@ class ProductController extends Controller
 
         $search = trim((string) $request->query('search', ''));
         $categoryId = $request->query('category');
+        $canViewPurchasePrice = $actor->hasPermission('dashboard.view');
+
+        $productUnitColumns = [
+            'id',
+            'product_id',
+            'unit_id',
+            'conversion_factor',
+            'is_base_unit',
+            'allows_decimal',
+            'sale_price',
+        ];
+
+        if ($canViewPurchasePrice) {
+            $productUnitColumns[] = 'purchase_price';
+        }
 
         // Business scope dari sesi, bukan input klien.
-        // Eager load mencegah N+1 pada daftar. Kolom internal tidak dikirim
-        // ke frontend.
+        // Eager load mencegah N+1 pada daftar. Kolom internal dan harga beli
+        // tidak dikirim ke pengguna tanpa `dashboard.view` (AC-SEC-02).
         $products = Product::query()
             ->where('business_id', $actor->business_id)
             ->select(['id', 'sku', 'name', 'description', 'minimum_stock', 'is_active', 'category_id', 'base_unit_id'])
@@ -41,7 +56,7 @@ class ProductController extends Controller
                 'category:id,name',
                 'baseUnit:id,code,name',
                 'productUnits' => fn ($q) => $q
-                    ->select(['id', 'product_id', 'unit_id', 'conversion_factor', 'is_base_unit', 'allows_decimal', 'purchase_price', 'sale_price'])
+                    ->select($productUnitColumns)
                     ->orderByDesc('is_base_unit')
                     ->orderBy('created_at'),
                 'productUnits.unit:id,code,name',
@@ -73,6 +88,7 @@ class ProductController extends Controller
                 'delete' => $actor->hasPermission('products.delete'),
                 'manage_units' => $actor->hasPermission('units.manage'),
                 'manage_categories' => $actor->hasPermission('categories.manage'),
+                'view_cost' => $canViewPurchasePrice,
             ],
         ]);
     }
