@@ -1,18 +1,46 @@
-import { Head, router, useForm } from '@inertiajs/react';
-import { AppShell } from '@/layouts/app-shell';
+import { Head, router, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
-import { useMemo, useState } from 'react';
-import { Alert } from '@/components/ui/alert';
+import { useMemo, useRef, useState } from 'react';
+import { useFocusFirstInvalid } from '@/components/master-data/edit-dialog';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FieldError } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { AppShell } from '@/layouts/app-shell';
+import {
+    caretPositionAfterMoneyFormat,
+    DECIMAL_SCALES,
+    formatDecimalString,
+    formatMoneyInput,
+    formatMoneyPlain,
+    formatMoneyScaled,
+    formatQtyScaled,
+    multiplyDecimals,
+    parseDecimalToScaled,
+    parseMoney,
+    parseMoneyInput,
+    parseQty,
+} from '@/lib/decimal';
 
 type CatalogRow = {
     product_unit_id: string;
+    product_id?: string;
     sku: string;
     name: string;
     unit: string;
@@ -33,24 +61,36 @@ type RecentRow = {
 type Props = {
     locations: { id: string; code: string; name: string }[];
     catalog: CatalogRow[];
+    stockByLocation?: Record<string, Record<string, string>>;
     paymentMethods: MethodRow[];
     accounts: AccountRow[];
     recent: RecentRow[];
 };
 
-/** Satu baris keranjang: produk + kuantitas pada satuan tersebut. */
 type CartLine = { product_unit_id: string; quantity: string };
 
-function formatDecimal(value: string, maxFraction: number): string {
-    const normalized = value.includes('.') ? value : `${value}.0`;
-    const negative = normalized.startsWith('-');
-    const [rawInteger = '0', rawFraction = ''] = normalized.replace('-', '').split('.');
-    const grouped = rawInteger.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    const trimmed = rawFraction.replace(/0+$/, '').slice(0, maxFraction);
-    const body = trimmed.length > 0 ? `${grouped},${trimmed}` : grouped;
+type PaymentLine = {
+    payment_method_id: string;
+    account_id: string;
+    amount: string;
+    cash_received: string;
+    manualAmount?: boolean;
+};
 
-    return negative ? `-${body}` : body;
-}
+type IdempotencyLookupResponse =
+    | { found: false; status: 'not_found' }
+    | {
+          found: true;
+          status: 'completed';
+          sale: {
+              id: string;
+              document_number: string;
+              transaction_date: string;
+              total_amount: string;
+              change_amount: string;
+              receipt_url: string;
+          };
+      };
 
 function today(): string {
     const now = new Date();
@@ -60,175 +100,315 @@ function today(): string {
     return `${now.getFullYear()}-${month}-${day}`;
 }
 
-/**
- * Kunci idempotency satu percobaan checkout. Dibuat sekali per mount dengan
- * useMemo agar nilainya tidak berubah pada setiap render, dan diganti setelah
- * checkout berhasil supaya transaksi berikutnya tercatat sebagai baru.
- */
 function newIdempotencyKey(): string {
     return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/**
- * Satu baris alokasi pembayaran. `cash_received` hanya dipakai untuk tunai:
- * itulah satu-satunya sumber kembalian. Uang tunai diterima selalu dibatasi
- * minimal sebesar alokasi tunai, bukan total belanja.
- */
-type PaymentLine = {
-    payment_method_id: string;
-    account_id: string;
-    amount: string;
-    cash_received: string;
-};
-
-function emptyPaymentRow(): PaymentLine {
-    return { payment_method_id: '', account_id: '', amount: '', cash_received: '' };
+function emptyPaymentRow(amount = '', manualAmount = false): PaymentLine {
+    return { payment_method_id: '', account_id: '', amount, cash_received: '', manualAmount };
 }
 
-/** Angka dari input teks; nilai tidak valid dianggap nol untuk preview. */
-function rowNumber(value: string): number {
-    const n = Number(value.replace(',', '.'));
-
-    return Number.isFinite(n) ? n : 0;
+function normalizeNumericInput(raw: string): string {
+    return raw.trim().replace(',', '.');
 }
 
-export default function SalesIndex({ locations, catalog, paymentMethods, accounts, recent }: Props) {
+export default function SalesIndex({
+    locations,
+    catalog,
+    stockByLocation,
+    paymentMethods,
+    accounts,
+    recent,
+}: Props) {
+    const errors = usePage<{ errors?: Record<string, string> }>().props.errors ?? {};
+
+    const [locationId, setLocationId] = useState(locations[0]?.id ?? '');
+    const [transactionDate] = useState(() => today());
+    const [idempotencyKey, setIdempotencyKey] = useState(() => newIdempotencyKey());
     const [search, setSearch] = useState('');
     const [cart, setCart] = useState<CartLine[]>([]);
-    const initialKey = useMemo(() => newIdempotencyKey(), []);
-
-    const { data, setData, processing, errors, reset } = useForm({
-        location_id: locations[0]?.id ?? '',
-        transaction_date: today(),
-        idempotency_key: initialKey,
-        lines: [] as { product_unit_id: string; quantity: string; unit_price: string }[],
-        payments: [] as {
-            payment_method_id: string;
-            account_id: string;
-            amount: string;
-            cash_received: string;
-        }[],
-    });
-
-    // Baris pembayaran. Satu transaksi boleh memakai beberapa metode; alokasi
-    // harus berjumlah tepat sama dengan total penjualan.
     const [paymentRows, setPaymentRows] = useState<PaymentLine[]>([emptyPaymentRow()]);
+    const [confirmOpen, setConfirmOpen] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+    const [uncertainMessage, setUncertainMessage] = useState<string | null>(null);
+    const [checkingStatus, setCheckingStatus] = useState(false);
+
+    const activeSubmitRef = useRef(false);
+    const formRef = useFocusFirstInvalid(errors, submitting);
+
+    const markCheckoutUncertain = () => {
+        activeSubmitRef.current = false;
+        setSubmitting(false);
+        setConfirmOpen(false);
+        setUncertainMessage(
+            'Hasil checkout belum pasti karena gangguan jaringan atau timeout. Keranjang dipertahankan. Periksa status transaksi terlebih dahulu sebelum mencoba ulang.',
+        );
+    };
 
     const byId = useMemo(() => {
         const map = new Map<string, CatalogRow>();
-
         for (const row of catalog) {
             map.set(row.product_unit_id, row);
         }
-
         return map;
     }, [catalog]);
 
-    const filtered = useMemo(() => {
-        const q = search.trim().toLowerCase();
-
-        if (q === '') {
-            return catalog;
-        }
-
-        return catalog.filter(
-            (row) => row.name.toLowerCase().includes(q) || row.sku.toLowerCase().includes(q),
-        );
-    }, [catalog, search]);
-
     const methodById = useMemo(() => {
         const map = new Map<string, MethodRow>();
-
         for (const method of paymentMethods) {
             map.set(method.id, method);
         }
-
         return map;
     }, [paymentMethods]);
 
-    // Preview saja: nilai resmi dihitung ulang di backend saat posting.
-    const total = cart.reduce((sum, line) => {
-        const row = byId.get(line.product_unit_id);
-        const qty = Number(line.quantity.replace(',', '.'));
-        const price = row ? Number(row.sale_price) : 0;
+    const locationStock = useMemo(() => stockByLocation?.[locationId] ?? null, [stockByLocation, locationId]);
 
-        if (!Number.isFinite(qty) || !Number.isFinite(price)) {
-            return sum;
+    const filtered = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        if (q === '') {
+            return catalog;
         }
+        return catalog.filter(
+            (row) =>
+                row.name.toLowerCase().includes(q) ||
+                row.sku.toLowerCase().includes(q) ||
+                row.unit.toLowerCase().includes(q),
+        );
+    }, [catalog, search]);
 
-        return sum + qty * price;
-    }, 0);
+    const comboboxOptions = useMemo(
+        () =>
+            catalog.map((row) => {
+                const stockStr = row.product_id && locationStock ? (locationStock[row.product_id] ?? '0') : null;
+                const stockLabel =
+                    stockStr !== null ? ` · Stok ${formatDecimalString(stockStr, 6)}` : '';
 
-    const allocated = paymentRows.reduce((sum, row) => sum + rowNumber(row.amount), 0);
-    const remaining = total - allocated;
+                return {
+                    value: row.product_unit_id,
+                    label: `${row.sku} — ${row.name} (${row.unit} · ${formatDecimalString(row.sale_price, 4)}${stockLabel})`,
+                    keywords: `${row.sku} ${row.name} ${row.unit}`,
+                };
+            }),
+        [catalog, locationStock],
+    );
 
-    const change = paymentRows.reduce((sum, row) => {
-        const method = methodById.get(row.payment_method_id);
-
-        if (!method?.is_cash) {
-            return sum;
+    // Kebutuhan kuantitas dasar per produk di seluruh baris keranjang (BigInt, tanpa float).
+    const neededBaseByProduct = useMemo(() => {
+        const totals = new Map<string, bigint>();
+        for (const line of cart) {
+            const row = byId.get(line.product_unit_id);
+            if (!row?.product_id) continue;
+            const baseNeeded = multiplyDecimals(line.quantity, row.conversion_factor, DECIMAL_SCALES.QTY);
+            totals.set(row.product_id, (totals.get(row.product_id) ?? 0n) + baseNeeded);
         }
+        return totals;
+    }, [cart, byId]);
 
-        const amount = rowNumber(row.amount);
-        const received = row.cash_received === '' ? amount : rowNumber(row.cash_received);
+    // Preview subtotal, total, alokasi, selisih, dan kembalian berbasis BigInt (tanpa float).
+    const totalScaled = useMemo(() => {
+        let sum = 0n;
+        for (const line of cart) {
+            const row = byId.get(line.product_unit_id);
+            if (!row) continue;
+            sum += multiplyDecimals(line.quantity, row.sale_price, DECIMAL_SCALES.MONEY);
+        }
+        return sum;
+    }, [cart, byId]);
 
-        return sum + Math.max(0, received - amount);
-    }, 0);
+    const allocatedScaled = useMemo(() => {
+        let sum = 0n;
+        for (const row of paymentRows) {
+            sum += parseMoney(row.amount);
+        }
+        return sum;
+    }, [paymentRows]);
 
-    const updatePayment = (index: number, patch: Partial<PaymentLine>) => {
-        setPaymentRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+    const remainingScaled = totalScaled - allocatedScaled;
+
+    const changeScaled = useMemo(() => {
+        let sum = 0n;
+        for (const row of paymentRows) {
+            const method = methodById.get(row.payment_method_id);
+            if (!method?.is_cash) continue;
+            const amount = parseMoney(row.amount);
+            const received = row.cash_received.trim() === '' ? amount : parseMoney(row.cash_received);
+            if (received > amount) {
+                sum += received - amount;
+            }
+        }
+        return sum;
+    }, [paymentRows, methodById]);
+
+    const computeCartTotal = (lines: CartLine[]): bigint => {
+        let sum = 0n;
+        for (const line of lines) {
+            const row = byId.get(line.product_unit_id);
+            if (!row) continue;
+            sum += multiplyDecimals(line.quantity, row.sale_price, DECIMAL_SCALES.MONEY);
+        }
+        return sum;
     };
 
-    const addPaymentRow = () => {
-        setPaymentRows((prev) => [...prev, emptyPaymentRow()]);
-    };
-
-    const removePaymentRow = (index: number) => {
-        setPaymentRows((prev) => (prev.length === 1 ? [emptyPaymentRow()] : prev.filter((_, i) => i !== index)));
-    };
-
-    const addToCart = (row: CatalogRow) => {
-        setCart((prev) => {
-            const existing = prev.find((l) => l.product_unit_id === row.product_unit_id);
-
-            if (existing) {
-                return prev.map((l) =>
-                    l.product_unit_id === row.product_unit_id
-                        ? { ...l, quantity: String(Number(l.quantity || '0') + 1) }
-                        : l,
-                );
+    const syncPaymentsToTotal = (nextTotal: bigint) => {
+        setPaymentRows((prev) => {
+            if (prev.length === 0) {
+                return [emptyPaymentRow(nextTotal > 0n ? formatMoneyPlain(nextTotal) : '', false)];
             }
 
-            return [...prev, { product_unit_id: row.product_unit_id, quantity: '1' }];
+            // Satu metode pembayaran: nominal otomatis mengikuti total keranjang.
+            if (prev.length === 1) {
+                const first = prev[0];
+                if (!first) {
+                    return [emptyPaymentRow(nextTotal > 0n ? formatMoneyPlain(nextTotal) : '', false)];
+                }
+                return [
+                    {
+                        ...first,
+                        amount: nextTotal > 0n ? formatMoneyPlain(nextTotal) : '',
+                        manualAmount: false,
+                    },
+                ];
+            }
+
+            // Split payment: jangan menimpa nominal yang sudah diinput pengguna;
+            // hanya perbarui baris otomatis / kosong mengikuti sisa tagihan.
+            let manualSum = 0n;
+            for (const row of prev) {
+                if (row.manualAmount && row.amount !== '') {
+                    manualSum += parseMoney(row.amount);
+                }
+            }
+
+            const targetIndex = prev.findIndex((row) => !row.manualAmount || row.amount === '');
+            if (targetIndex === -1) {
+                return prev;
+            }
+
+            const remaining = nextTotal - manualSum;
+            return prev.map((row, idx) =>
+                idx === targetIndex
+                    ? {
+                          ...row,
+                          amount: remaining > 0n ? formatMoneyPlain(remaining) : '',
+                          manualAmount: false,
+                      }
+                    : row,
+            );
         });
     };
 
+    const addToCart = (row: CatalogRow) => {
+        if (submitting) return;
+        setUncertainMessage(null);
+        const existing = cart.find((line) => line.product_unit_id === row.product_unit_id);
+        const nextCart = existing
+            ? cart.map((line) => {
+                  if (line.product_unit_id !== row.product_unit_id) return line;
+                  const currentQty = parseDecimalToScaled(line.quantity, DECIMAL_SCALES.QTY) ?? 0n;
+                  const nextQty = currentQty + 1_000_000n;
+                  return { ...line, quantity: formatQtyScaled(nextQty).replace(/\./g, '').replace(',', '.') };
+              })
+            : [...cart, { product_unit_id: row.product_unit_id, quantity: '1' }];
+
+        setCart(nextCart);
+        syncPaymentsToTotal(computeCartTotal(nextCart));
+    };
+
     const updateQty = (productUnitId: string, quantity: string) => {
-        setCart((prev) => prev.map((l) => (l.product_unit_id === productUnitId ? { ...l, quantity } : l)));
+        if (submitting) return;
+        setUncertainMessage(null);
+        const nextCart = cart.map((line) => (line.product_unit_id === productUnitId ? { ...line, quantity } : line));
+        setCart(nextCart);
+        syncPaymentsToTotal(computeCartTotal(nextCart));
     };
 
     const removeLine = (productUnitId: string) => {
-        setCart((prev) => prev.filter((l) => l.product_unit_id !== productUnitId));
+        if (submitting) return;
+        setUncertainMessage(null);
+        const nextCart = cart.filter((line) => line.product_unit_id !== productUnitId);
+        setCart(nextCart);
+        syncPaymentsToTotal(computeCartTotal(nextCart));
     };
 
-    const submit = (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
+    const updatePayment = (index: number, patch: Partial<PaymentLine>) => {
+        if (submitting) return;
+        setUncertainMessage(null);
+        setPaymentRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+    };
 
-        if (processing || cart.length === 0) {
-            return;
+    const handleMoneyFieldChange = (
+        index: number,
+        field: 'amount' | 'cash_received',
+        inputEl: HTMLInputElement,
+    ) => {
+        const typedValue = inputEl.value;
+        const typedCaret = inputEl.selectionStart ?? typedValue.length;
+        const raw = parseMoneyInput(typedValue);
+        const formatted = formatMoneyInput(raw);
+        const nextCaret = caretPositionAfterMoneyFormat(typedValue, typedCaret, formatted);
+
+        if (field === 'amount') {
+            updatePayment(index, { amount: raw, manualAmount: raw !== '' });
+        } else {
+            updatePayment(index, { cash_received: raw });
         }
 
-        const lines = cart.map((line) => ({
-            product_unit_id: line.product_unit_id,
-            quantity: line.quantity,
-            // Harga dikirim untuk konfirmasi; backend menolak bila berbeda.
-            unit_price: byId.get(line.product_unit_id)?.sale_price ?? '0',
-        }));
+        requestAnimationFrame(() => {
+            if (document.activeElement === inputEl) {
+                inputEl.setSelectionRange(nextCaret, nextCaret);
+            }
+        });
+    };
 
-        // Hanya baris yang terisi yang dikirim. Backend menghitung ulang
-        // alokasi, memvalidasi total, dan menolak bila tidak cocok.
+    const addPaymentRow = () => {
+        if (submitting) return;
+        const nextAmount = remainingScaled > 0n ? formatMoneyPlain(remainingScaled) : '';
+        setPaymentRows((prev) => [
+            ...prev.map((row) => (row.amount !== '' ? { ...row, manualAmount: true } : row)),
+            emptyPaymentRow(nextAmount, false),
+        ]);
+    };
+
+    const removePaymentRow = (index: number) => {
+        if (submitting) return;
+        setPaymentRows((prev) => {
+            const next = prev.length === 1 ? [emptyPaymentRow()] : prev.filter((_, i) => i !== index);
+            if (next.length === 1) {
+                const only = next[0];
+                if (!only) {
+                    return [emptyPaymentRow(totalScaled > 0n ? formatMoneyPlain(totalScaled) : '', false)];
+                }
+                return [
+                    {
+                        ...only,
+                        amount: totalScaled > 0n ? formatMoneyPlain(totalScaled) : '',
+                        manualAmount: false,
+                    },
+                ];
+            }
+            return next;
+        });
+    };
+
+    const fillRemaining = (index: number) => {
+        if (submitting || remainingScaled <= 0n) return;
+        const current = parseMoney(paymentRows[index]?.amount ?? '');
+        const nextAmount = current + remainingScaled;
+        updatePayment(index, { amount: formatMoneyPlain(nextAmount), manualAmount: true });
+    };
+
+    const buildPayload = () => {
+        const lines = cart.map((line) => {
+            const row = byId.get(line.product_unit_id);
+            return {
+                product_unit_id: line.product_unit_id,
+                quantity: normalizeNumericInput(line.quantity),
+                unit_price: row?.sale_price ?? '0',
+            };
+        });
+
         const payments = paymentRows
-            .filter((row) => row.payment_method_id !== '' && row.account_id !== '' && row.amount !== '')
+            .filter((row) => row.payment_method_id !== '' || row.account_id !== '' || row.amount !== '')
             .map((row) => {
                 const method = methodById.get(row.payment_method_id);
                 const payload: {
@@ -239,36 +419,112 @@ export default function SalesIndex({ locations, catalog, paymentMethods, account
                 } = {
                     payment_method_id: row.payment_method_id,
                     account_id: row.account_id,
-                    amount: rowNumber(row.amount).toFixed(4),
+                    amount: normalizeNumericInput(row.amount),
                 };
 
-                if (method?.is_cash) {
-                    // Tunai selalu mengirim uang diterima; bila kosong, anggap
-                    // uang pas sebesar alokasi.
-                    const receivedValue = row.cash_received === '' ? rowNumber(row.amount) : rowNumber(row.cash_received);
-
-                    payload.cash_received = receivedValue.toFixed(4);
+                if (method?.is_cash && row.cash_received.trim() !== '') {
+                    payload.cash_received = normalizeNumericInput(row.cash_received);
                 }
 
                 return payload;
             });
 
-        router.post(
-            '/pos',
-            { ...data, lines, payments, idempotency_key: data.idempotency_key },
-            {
-                preserveScroll: true,
-                onSuccess: () => {
-                    setCart([]);
-                    setPaymentRows([emptyPaymentRow()]);
-                    reset('lines', 'payments');
-                    setData('idempotency_key', newIdempotencyKey());
-                },
-            },
-        );
+        return {
+            location_id: locationId,
+            transaction_date: transactionDate,
+            idempotency_key: idempotencyKey,
+            lines,
+            payments,
+        };
     };
 
-    const errorFor = (key: string): string | undefined => (errors as Record<string, string>)[key];
+    const executeCheckout = () => {
+        if (cart.length === 0 || submitting || activeSubmitRef.current) {
+            return;
+        }
+
+        activeSubmitRef.current = true;
+        setSubmitting(true);
+        setUncertainMessage(null);
+
+        router.post('/pos', buildPayload(), {
+            preserveScroll: true,
+            onSuccess: () => {
+                activeSubmitRef.current = false;
+                setSubmitting(false);
+                setConfirmOpen(false);
+                setCart([]);
+                setPaymentRows([emptyPaymentRow()]);
+                setIdempotencyKey(newIdempotencyKey());
+            },
+            onError: () => {
+                activeSubmitRef.current = false;
+                setSubmitting(false);
+                setConfirmOpen(false);
+            },
+            onNetworkError: () => {
+                markCheckoutUncertain();
+                return false;
+            },
+            onHttpException: () => {
+                markCheckoutUncertain();
+                return false;
+            },
+            onFinish: () => {
+                if (activeSubmitRef.current) {
+                    activeSubmitRef.current = false;
+                    setSubmitting(false);
+                }
+            },
+        });
+    };
+
+    const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (submitting || cart.length === 0) {
+            return;
+        }
+        setConfirmOpen(true);
+    };
+
+    const handleCheckIdempotencyStatus = async () => {
+        if (checkingStatus) return;
+        setCheckingStatus(true);
+        try {
+            const response = await fetch(`/pos/idempotency/${encodeURIComponent(idempotencyKey)}`, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+            });
+            if (!response.ok) {
+                setUncertainMessage(
+                    'Belum dapat memastikan status transaksi dari server. Periksa Riwayat Penjualan sebelum mencoba ulang.',
+                );
+                return;
+            }
+
+            const result = (await response.json()) as IdempotencyLookupResponse;
+            if (result.found) {
+                setCart([]);
+                setPaymentRows([emptyPaymentRow()]);
+                setIdempotencyKey(newIdempotencyKey());
+                setUncertainMessage(null);
+                router.get(result.sale.receipt_url);
+                return;
+            }
+
+            setUncertainMessage(
+                'Transaksi dengan kunci ini belum ditemukan tercatat di server. Keranjang tetap aman — Anda dapat mengirim ulang dengan kunci idempotency yang sama atau memeriksa Riwayat Penjualan.',
+            );
+        } catch {
+            setUncertainMessage(
+                'Koneksi masih bermasalah saat memeriksa status transaksi. Keranjang tetap aman — coba periksa lagi atau buka Riwayat Penjualan.',
+            );
+        } finally {
+            setCheckingStatus(false);
+        }
+    };
+
+    const errorFor = (key: string): string | undefined => errors[key];
 
     return (
         <>
@@ -276,330 +532,558 @@ export default function SalesIndex({ locations, catalog, paymentMethods, account
 
             <AppShell
                 title="Kasir"
-                subtitle="Pilih barang, masukkan keranjang, lalu selesaikan pembayaran."
+                subtitle="Pilih barang, atur keranjang, lalu selesaikan pembayaran tunai atau campuran."
             >
                 <div className="flex flex-col gap-6">
+                    {uncertainMessage ? (
+                        <Alert id="pos-uncertain-alert" variant="warning" role="alert" className="space-y-3 p-4">
+                            <AlertTitle>Hasil checkout belum pasti</AlertTitle>
+                            <AlertDescription className="space-y-3">
+                                <p>{uncertainMessage}</p>
+                                <div className="flex flex-wrap gap-2">
+                                    <Button
+                                        id="pos-check-status"
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        loading={checkingStatus}
+                                        onClick={handleCheckIdempotencyStatus}
+                                    >
+                                        {checkingStatus ? 'Memeriksa…' : 'Periksa status transaksi'}
+                                    </Button>
+                                    <Button
+                                        id="pos-retry-same-key"
+                                        type="button"
+                                        size="sm"
+                                        loading={submitting}
+                                        onClick={executeCheckout}
+                                    >
+                                        Kirim ulang (kunci sama)
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => router.get('/pos/sales')}
+                                    >
+                                        Buka Riwayat Penjualan
+                                    </Button>
+                                </div>
+                            </AlertDescription>
+                        </Alert>
+                    ) : null}
 
-                <section className="space-y-3">
-                    <div className="space-y-1.5">
-                        <Label htmlFor="pos-search">Cari nama atau SKU</Label>
-                        <Input
-                            id="pos-search"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Ketik untuk mencari barang"
-                        />
+                    {/* Split-view operasional (OD-02): Katalog di kiri, Keranjang + Pembayaran di kanan */}
+                    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_28rem]">
+                        {/* Kolom Kiri: Lokasi, Quick-Add Combobox, dan Katalog Produk */}
+                        <section className="min-w-0 space-y-4">
+                            <div className="grid gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-2">
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="pos-location">Lokasi</Label>
+                                    <NativeSelect
+                                        id="pos-location"
+                                        value={locationId}
+                                        disabled={submitting}
+                                        onChange={(e) => setLocationId(e.target.value)}
+                                        aria-invalid={errorFor('location_id') ? true : undefined}
+                                        aria-describedby={errorFor('location_id') ? 'pos-location-error' : undefined}
+                                    >
+                                        {locations.map((l) => (
+                                            <option key={l.id} value={l.id}>
+                                                {l.code} — {l.name}
+                                            </option>
+                                        ))}
+                                    </NativeSelect>
+                                    <FieldError id="pos-location-error" message={errorFor('location_id')} />
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="pos-quick-add">Tambah cepat (keyboard)</Label>
+                                    <Combobox
+                                        id="pos-quick-add"
+                                        options={comboboxOptions}
+                                        value=""
+                                        disabled={submitting || catalog.length === 0}
+                                        placeholder="Pilih SKU atau nama barang…"
+                                        searchPlaceholder="Ketik SKU atau nama lalu Enter…"
+                                        emptyText="Barang tidak ditemukan."
+                                        ariaLabel="Tambah cepat barang ke keranjang"
+                                        onValueChange={(unitId) => {
+                                            const row = byId.get(unitId);
+                                            if (row) {
+                                                addToCart(row);
+                                            }
+                                        }}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="space-y-3">
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="pos-search">Filter katalog (nama atau SKU)</Label>
+                                    <Input
+                                        id="pos-search"
+                                        value={search}
+                                        disabled={submitting}
+                                        onChange={(e) => setSearch(e.target.value)}
+                                        placeholder="Ketik untuk menyaring katalog barang"
+                                    />
+                                </div>
+
+                                {filtered.length === 0 ? (
+                                    <EmptyState
+                                        id="pos-catalog-empty"
+                                        title="Tidak ada barang aktif dengan harga jual yang cocok."
+                                        className="py-6"
+                                    />
+                                ) : (
+                                    <div className="grid gap-2 sm:grid-cols-2">
+                                        {filtered.map((row) => {
+                                            const stockStr =
+                                                row.product_id && locationStock
+                                                    ? (locationStock[row.product_id] ?? '0')
+                                                    : null;
+                                            const stockQty = stockStr !== null ? parseQty(stockStr) : null;
+                                            const outOfStock = stockQty !== null && stockQty <= 0n;
+
+                                            return (
+                                                <button
+                                                    key={row.product_unit_id}
+                                                    type="button"
+                                                    disabled={submitting}
+                                                    onClick={() => addToCart(row)}
+                                                    className="flex flex-col gap-1 rounded-lg border border-border bg-card p-3 text-left text-sm transition-colors duration-150 ease-out outline-none hover:border-border-strong hover:bg-surface-taupe-subtle/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
+                                                    data-testid={`catalog-${row.sku}`}
+                                                >
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="font-mono text-xs text-muted-foreground">
+                                                            {row.sku}
+                                                        </span>
+                                                        {stockStr !== null ? (
+                                                            <Badge variant={outOfStock ? 'destructive' : 'neutral'}>
+                                                                {outOfStock
+                                                                    ? 'Habis'
+                                                                    : `Stok ${formatDecimalString(stockStr, 6)}`}
+                                                            </Badge>
+                                                        ) : null}
+                                                    </div>
+                                                    <span className="font-medium text-foreground">{row.name}</span>
+                                                    <span className="tabular-nums text-text-secondary">
+                                                        {row.unit} · {formatDecimalString(row.sale_price, 4)}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+                        </section>
+
+                        {/* Kolom Kanan: Form Keranjang, Pembayaran & Ringkasan Totals */}
+                        <form ref={formRef} onSubmit={handleFormSubmit} className="min-w-0 space-y-4" noValidate>
+                            <section className="space-y-3 rounded-lg border border-border bg-card p-4">
+                                <div className="flex items-center justify-between">
+                                    <h2 className="text-sm font-semibold tracking-tight text-foreground">Keranjang</h2>
+                                    <span className="text-xs tabular-nums text-muted-foreground">
+                                        {cart.length} baris
+                                    </span>
+                                </div>
+
+                                {cart.length === 0 ? (
+                                    <EmptyState
+                                        id="pos-cart-empty"
+                                        title="Keranjang kosong. Pilih barang dari katalog."
+                                        className="py-6"
+                                    />
+                                ) : (
+                                    <Table id="pos-cart">
+                                        <TableHeader>
+                                            <tr>
+                                                <TableHead>Barang</TableHead>
+                                                <TableHead>Jumlah</TableHead>
+                                                <TableHead numeric>Subtotal</TableHead>
+                                                <TableHead>Aksi</TableHead>
+                                            </tr>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {cart.map((line, index) => {
+                                                const row = byId.get(line.product_unit_id);
+                                                const subtotalScaled = row
+                                                    ? multiplyDecimals(
+                                                          line.quantity,
+                                                          row.sale_price,
+                                                          DECIMAL_SCALES.MONEY,
+                                                      )
+                                                    : 0n;
+                                                const lineQtyErr = errorFor(`lines.${index}.quantity`);
+                                                const availStr =
+                                                    row?.product_id && locationStock
+                                                        ? (locationStock[row.product_id] ?? '0')
+                                                        : null;
+                                                const neededBase = row?.product_id
+                                                    ? (neededBaseByProduct.get(row.product_id) ?? 0n)
+                                                    : 0n;
+                                                const insufficient =
+                                                    availStr !== null && neededBase > parseQty(availStr);
+
+                                                return (
+                                                    <TableRow key={line.product_unit_id}>
+                                                        <TableCell>
+                                                            <span className="block font-mono text-xs text-muted-foreground">
+                                                                {row?.sku}
+                                                            </span>
+                                                            <span className="block font-medium">{row?.name}</span>
+                                                            <span className="block text-xs tabular-nums text-muted-foreground">
+                                                                {row?.unit} ·{' '}
+                                                                {formatDecimalString(row?.sale_price ?? '0', 4)}
+                                                            </span>
+                                                            {insufficient && availStr !== null ? (
+                                                                <span
+                                                                    className="mt-1 inline-block text-xs font-medium text-warning-text"
+                                                                    data-testid={`stock-warning-${row?.sku}`}
+                                                                >
+                                                                    Stok tidak cukup (tersedia{' '}
+                                                                    {formatDecimalString(availStr, 6)}, perlu{' '}
+                                                                    {formatQtyScaled(neededBase)})
+                                                                </span>
+                                                            ) : null}
+                                                        </TableCell>
+                                                        <TableCell>
+                                                            <Input
+                                                                id={`cart-qty-${index}`}
+                                                                inputSize="sm"
+                                                                disabled={submitting}
+                                                                aria-label={`jumlah ${row?.sku}`}
+                                                                value={line.quantity}
+                                                                onChange={(e) =>
+                                                                    updateQty(line.product_unit_id, e.target.value)
+                                                                }
+                                                                aria-invalid={lineQtyErr ? true : undefined}
+                                                                aria-describedby={
+                                                                    lineQtyErr ? `cart-qty-${index}-error` : undefined
+                                                                }
+                                                                inputMode="decimal"
+                                                                className="w-20 text-right tabular-nums"
+                                                            />
+                                                            <FieldError
+                                                                id={`cart-qty-${index}-error`}
+                                                                message={lineQtyErr}
+                                                            />
+                                                        </TableCell>
+                                                        <TableCell numeric className="font-medium">
+                                                            {formatMoneyScaled(subtotalScaled)}
+                                                        </TableCell>
+                                                        <TableCell>
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="ghost"
+                                                                disabled={submitting}
+                                                                onClick={() => removeLine(line.product_unit_id)}
+                                                            >
+                                                                Hapus
+                                                            </Button>
+                                                        </TableCell>
+                                                    </TableRow>
+                                                );
+                                            })}
+                                        </TableBody>
+                                    </Table>
+                                )}
+
+                                <FieldError id="pos-lines-error" message={errorFor('lines')} />
+                                <FieldError id="pos-idempotency-error" message={errorFor('idempotency_key')} />
+                            </section>
+
+                            <section className="space-y-3 rounded-lg border border-border bg-card p-4">
+                                <div className="flex items-center justify-between gap-2">
+                                    <h2 className="text-sm font-semibold tracking-tight text-foreground">Pembayaran</h2>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={submitting}
+                                        onClick={addPaymentRow}
+                                    >
+                                        Tambah pembayaran
+                                    </Button>
+                                </div>
+
+                                {paymentRows.map((row, index) => {
+                                    const method = methodById.get(row.payment_method_id);
+                                    const methodErr = errorFor(`payments.${index}.payment_method_id`);
+                                    const accountErr = errorFor(`payments.${index}.account_id`);
+                                    const amountErr = errorFor(`payments.${index}.amount`);
+                                    const cashErr = errorFor(`payments.${index}.cash_received`);
+
+                                    return (
+                                        <div
+                                            key={index}
+                                            className="grid gap-3 rounded-lg border border-dashed border-border bg-surface-subtle/60 p-3 sm:grid-cols-2"
+                                        >
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor={`pay-method-${index}`}>Metode</Label>
+                                                <NativeSelect
+                                                    id={`pay-method-${index}`}
+                                                    value={row.payment_method_id}
+                                                    disabled={submitting}
+                                                    onChange={(e) =>
+                                                        updatePayment(index, { payment_method_id: e.target.value })
+                                                    }
+                                                    aria-invalid={methodErr ? true : undefined}
+                                                    aria-describedby={
+                                                        methodErr ? `pay-method-${index}-error` : undefined
+                                                    }
+                                                >
+                                                    <option value="">Pilih metode</option>
+                                                    {paymentMethods.map((m) => (
+                                                        <option key={m.id} value={m.id}>
+                                                            {m.name}
+                                                        </option>
+                                                    ))}
+                                                </NativeSelect>
+                                                <FieldError id={`pay-method-${index}-error`} message={methodErr} />
+                                            </div>
+
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor={`pay-account-${index}`}>Akun</Label>
+                                                <NativeSelect
+                                                    id={`pay-account-${index}`}
+                                                    value={row.account_id}
+                                                    disabled={submitting}
+                                                    onChange={(e) =>
+                                                        updatePayment(index, { account_id: e.target.value })
+                                                    }
+                                                    aria-invalid={accountErr ? true : undefined}
+                                                    aria-describedby={
+                                                        accountErr ? `pay-account-${index}-error` : undefined
+                                                    }
+                                                >
+                                                    <option value="">Pilih akun</option>
+                                                    {accounts.map((a) => (
+                                                        <option key={a.id} value={a.id}>
+                                                            {a.code} — {a.name}
+                                                        </option>
+                                                    ))}
+                                                </NativeSelect>
+                                                <FieldError id={`pay-account-${index}-error`} message={accountErr} />
+                                            </div>
+
+                                            <div className="space-y-1.5">
+                                                <div className="flex items-center justify-between gap-1">
+                                                    <Label htmlFor={`pay-amount-${index}`}>Nominal</Label>
+                                                    {remainingScaled > 0n ? (
+                                                        <button
+                                                            type="button"
+                                                            disabled={submitting}
+                                                            onClick={() => fillRemaining(index)}
+                                                            className="text-xs font-medium text-primary-text hover:underline disabled:opacity-50"
+                                                        >
+                                                            Isi sisa
+                                                        </button>
+                                                    ) : null}
+                                                </div>
+                                                <Input
+                                                    id={`pay-amount-${index}`}
+                                                    inputMode="decimal"
+                                                    disabled={submitting}
+                                                    value={formatMoneyInput(row.amount)}
+                                                    onChange={(e) => handleMoneyFieldChange(index, 'amount', e.target)}
+                                                    aria-invalid={amountErr ? true : undefined}
+                                                    aria-describedby={
+                                                        amountErr ? `pay-amount-${index}-error` : undefined
+                                                    }
+                                                    className="text-right tabular-nums"
+                                                />
+                                                <FieldError id={`pay-amount-${index}-error`} message={amountErr} />
+                                            </div>
+
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor={`pay-cash-${index}`}>Uang diterima</Label>
+                                                <Input
+                                                    id={`pay-cash-${index}`}
+                                                    inputMode="decimal"
+                                                    value={formatMoneyInput(row.cash_received)}
+                                                    disabled={submitting || !method?.is_cash}
+                                                    onChange={(e) =>
+                                                        handleMoneyFieldChange(index, 'cash_received', e.target)
+                                                    }
+                                                    placeholder={method?.is_cash ? formatMoneyInput(row.amount) : '—'}
+                                                    aria-invalid={cashErr ? true : undefined}
+                                                    aria-describedby={cashErr ? `pay-cash-${index}-error` : undefined}
+                                                    className="text-right tabular-nums"
+                                                />
+                                                <FieldError id={`pay-cash-${index}-error`} message={cashErr} />
+                                            </div>
+
+                                            <div className="sm:col-span-2">
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    disabled={submitting}
+                                                    onClick={() => removePaymentRow(index)}
+                                                >
+                                                    Hapus pembayaran
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+
+                                <FieldError id="pos-payments-error" message={errorFor('payments')} />
+                                {paymentMethods.length === 0 ? (
+                                    <Alert id="pos-no-method" variant="destructive">
+                                        Belum ada metode pembayaran aktif. Tambahkan dulu di master metode pembayaran.
+                                    </Alert>
+                                ) : null}
+                                {remainingScaled !== 0n && allocatedScaled > 0n ? (
+                                    <Alert id="pos-payment-remaining" variant="warning">
+                                        Selisih alokasi terhadap total:{' '}
+                                        <span className="font-medium tabular-nums">
+                                            {formatMoneyScaled(remainingScaled)}
+                                        </span>
+                                    </Alert>
+                                ) : null}
+                            </section>
+
+                            <section
+                                id="pos-totals"
+                                className="space-y-3 rounded-lg border border-border border-t-2 border-t-surface-teal bg-card p-4"
+                            >
+                                <dl className="space-y-1.5 text-sm">
+                                    <div className="flex items-baseline justify-between gap-3">
+                                        <dt className="font-medium text-text-secondary">Perkiraan total</dt>
+                                        <dd
+                                            id="pos-total"
+                                            className="text-2xl font-bold tracking-tight tabular-nums text-foreground"
+                                        >
+                                            {formatMoneyScaled(totalScaled)}
+                                        </dd>
+                                    </div>
+                                    <div className="flex items-baseline justify-between gap-3">
+                                        <dt className="text-muted-foreground">Perkiraan kembalian</dt>
+                                        <dd
+                                            id="pos-change"
+                                            className="text-base font-semibold tabular-nums text-success-text"
+                                        >
+                                            {formatMoneyScaled(changeScaled)}
+                                        </dd>
+                                    </div>
+                                </dl>
+
+                                <p className="text-xs text-muted-foreground">
+                                    Angka di atas adalah perkiraan. Total, stok, dan kembalian resmi dihitung backend.
+                                </p>
+
+                                <Button
+                                    id="pos-submit"
+                                    type="submit"
+                                    size="lg"
+                                    className="w-full"
+                                    loading={submitting}
+                                    disabled={cart.length === 0 || submitting}
+                                >
+                                    {submitting ? 'Memproses checkout…' : 'Selesaikan pembayaran'}
+                                </Button>
+                            </section>
+                        </form>
                     </div>
 
-                    {filtered.length === 0 ? (
-                        <EmptyState
-                            id="pos-catalog-empty"
-                            title="Tidak ada barang yang cocok."
-                            className="py-6"
-                        />
-                    ) : (
-                        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                            {filtered.map((row) => (
-                                <button
-                                    key={row.product_unit_id}
-                                    type="button"
-                                    onClick={() => addToCart(row)}
-                                    className="rounded-lg border border-border bg-card p-3 text-left text-sm transition-colors duration-150 ease-out outline-none hover:border-strong hover:bg-muted/70 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                                    data-testid={`catalog-${row.sku}`}
-                                >
-                                    <span className="block font-mono text-xs text-muted-foreground">{row.sku}</span>
-                                    <span className="block font-medium text-foreground">{row.name}</span>
-                                    <span className="block tabular-nums text-text-secondary">
-                                        {row.unit} · {formatDecimal(row.sale_price, 4)}
-                                    </span>
-                                </button>
-                            ))}
-                        </div>
-                    )}
-                </section>
+                    <section className="space-y-3">
+                        <h2 className="text-sm font-semibold tracking-tight text-foreground">Penjualan terakhir</h2>
 
-                <form onSubmit={submit} className="space-y-4">
-                    <section className="space-y-3 rounded-lg border border-border bg-card p-4">
-                        <div className="flex items-center justify-between">
-                            <h2 className="text-lg font-semibold">Keranjang</h2>
-                            <span className="text-xs tabular-nums text-muted-foreground">
-                                {cart.length} baris
-                            </span>
-                        </div>
-
-                        {cart.length === 0 ? (
-                            <EmptyState
-                                id="pos-cart-empty"
-                                title="Keranjang kosong. Pilih barang di atas."
-                            />
+                        {recent.length === 0 ? (
+                            <EmptyState title="Belum ada penjualan." className="py-6" />
                         ) : (
-                            <Table id="pos-cart">
+                            <Table>
                                 <TableHeader>
                                     <tr>
-                                        <TableHead>Barang</TableHead>
-                                        <TableHead>Satuan</TableHead>
-                                        <TableHead>Jumlah</TableHead>
-                                        <TableHead numeric>Harga</TableHead>
-                                        <TableHead numeric>Subtotal</TableHead>
+                                        <TableHead>Nomor</TableHead>
+                                        <TableHead>Tanggal</TableHead>
+                                        <TableHead numeric>Total</TableHead>
                                         <TableHead>Aksi</TableHead>
                                     </tr>
                                 </TableHeader>
                                 <TableBody>
-                                    {cart.map((line) => {
-                                        const row = byId.get(line.product_unit_id);
-                                        const qty = Number(line.quantity.replace(',', '.'));
-                                        const subtotal =
-                                            row && Number.isFinite(qty) ? qty * Number(row.sale_price) : 0;
-
-                                        return (
-                                            <TableRow key={line.product_unit_id}>
-                                                <TableCell>
-                                                    <span className="block font-mono text-xs text-muted-foreground">
-                                                        {row?.sku}
-                                                    </span>
-                                                    {row?.name}
-                                                </TableCell>
-                                                <TableCell>{row?.unit}</TableCell>
-                                                <TableCell>
-                                                    <Input
-                                                        inputSize="sm"
-                                                        aria-label={`jumlah ${row?.sku}`}
-                                                        value={line.quantity}
-                                                        onChange={(e) => updateQty(line.product_unit_id, e.target.value)}
-                                                        inputMode="decimal"
-                                                        className="w-20 text-right tabular-nums"
-                                                    />
-                                                </TableCell>
-                                                <TableCell numeric>
-                                                    {formatDecimal(row?.sale_price ?? '0', 4)}
-                                                </TableCell>
-                                                <TableCell numeric>
-                                                    {formatDecimal(subtotal.toFixed(4), 4)}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="ghost"
-                                                        onClick={() => removeLine(line.product_unit_id)}
-                                                    >
-                                                        Hapus
-                                                    </Button>
-                                                </TableCell>
-                                            </TableRow>
-                                        );
-                                    })}
+                                    {recent.map((row) => (
+                                        <TableRow key={row.id}>
+                                            <TableCell className="font-mono text-xs">{row.document_number}</TableCell>
+                                            <TableCell className="tabular-nums">{row.transaction_date}</TableCell>
+                                            <TableCell numeric>
+                                                {formatDecimalString(row.total_amount, 4)}
+                                            </TableCell>
+                                            <TableCell>
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    onClick={() => router.get(`/pos/sales/${row.id}`)}
+                                                >
+                                                    Struk
+                                                </Button>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
                                 </TableBody>
                             </Table>
                         )}
-
-                        <FieldError id="pos-lines-error" message={errorFor('lines')} />
                     </section>
+                </div>
 
-                    <section className="space-y-3 rounded-lg border border-border bg-card p-4">
-                        <div className="flex items-center justify-between">
-                            <h2 className="text-lg font-semibold">Pembayaran</h2>
-                            <Button type="button" variant="outline" size="sm" onClick={addPaymentRow}>
-                                Tambah pembayaran
-                            </Button>
-                        </div>
+                <AlertDialog
+                    open={confirmOpen}
+                    onOpenChange={(nextOpen) => {
+                        if (!submitting) {
+                            setConfirmOpen(nextOpen);
+                        }
+                    }}
+                >
+                    <AlertDialogContent id="pos-confirm-dialog">
+                        <AlertDialogHeader>
+                            <AlertDialogTitle>Konfirmasi penyelesaian pembayaran</AlertDialogTitle>
+                            <AlertDialogDescription>
+                                Transaksi akan diposting secara atomik ke stok dan kas/bank. Pastikan nominal sudah
+                                sesuai.
+                            </AlertDialogDescription>
+                        </AlertDialogHeader>
 
-                        <div className="space-y-1.5 sm:max-w-xs">
-                            <Label htmlFor="pos-location">Lokasi</Label>
-                            <NativeSelect
-                                id="pos-location"
-                                value={data.location_id}
-                                onChange={(e) => setData('location_id', e.target.value)}
-                                aria-invalid={errorFor('location_id') ? true : undefined}
-                                aria-describedby={errorFor('location_id') ? 'pos-location-error' : undefined}
-                            >
-                                {locations.map((l) => (
-                                    <option key={l.id} value={l.id}>
-                                        {l.code} — {l.name}
-                                    </option>
-                                ))}
-                            </NativeSelect>
-                            <FieldError id="pos-location-error" message={errorFor('location_id')} />
-                        </div>
-
-                        {paymentRows.map((row, index) => {
-                            const method = methodById.get(row.payment_method_id);
-                            const methodErr = errorFor(`payments.${index}.payment_method_id`);
-                            const accountErr = errorFor(`payments.${index}.account_id`);
-                            const amountErr = errorFor(`payments.${index}.amount`);
-                            const cashErr = errorFor(`payments.${index}.cash_received`);
-
-                            return (
-                                <div
-                                    key={index}
-                                    className="grid gap-3 rounded-lg border border-dashed border-border bg-surface-subtle/40 p-3 sm:grid-cols-2 lg:grid-cols-5"
-                                >
-                                    <div className="space-y-1.5 sm:col-span-2">
-                                        <Label htmlFor={`pay-method-${index}`}>Metode</Label>
-                                        <NativeSelect
-                                            id={`pay-method-${index}`}
-                                            value={row.payment_method_id}
-                                            onChange={(e) => updatePayment(index, { payment_method_id: e.target.value })}
-                                            aria-invalid={methodErr ? true : undefined}
-                                            aria-describedby={methodErr ? `pay-method-${index}-error` : undefined}
-                                        >
-                                            <option value="">Pilih metode</option>
-                                            {paymentMethods.map((m) => (
-                                                <option key={m.id} value={m.id}>
-                                                    {m.name}
-                                                </option>
-                                            ))}
-                                        </NativeSelect>
-                                        <FieldError id={`pay-method-${index}-error`} message={methodErr} />
-                                    </div>
-
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor={`pay-account-${index}`}>Akun</Label>
-                                        <NativeSelect
-                                            id={`pay-account-${index}`}
-                                            value={row.account_id}
-                                            onChange={(e) => updatePayment(index, { account_id: e.target.value })}
-                                            aria-invalid={accountErr ? true : undefined}
-                                            aria-describedby={accountErr ? `pay-account-${index}-error` : undefined}
-                                        >
-                                            <option value="">Pilih akun</option>
-                                            {accounts.map((a) => (
-                                                <option key={a.id} value={a.id}>
-                                                    {a.code} — {a.name}
-                                                </option>
-                                            ))}
-                                        </NativeSelect>
-                                        <FieldError id={`pay-account-${index}-error`} message={accountErr} />
-                                    </div>
-
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor={`pay-amount-${index}`}>Nominal</Label>
-                                        <Input
-                                            id={`pay-amount-${index}`}
-                                            inputMode="decimal"
-                                            value={row.amount}
-                                            onChange={(e) => updatePayment(index, { amount: e.target.value })}
-                                            aria-invalid={amountErr ? true : undefined}
-                                            aria-describedby={amountErr ? `pay-amount-${index}-error` : undefined}
-                                            className="text-right tabular-nums"
-                                        />
-                                        <FieldError id={`pay-amount-${index}-error`} message={amountErr} />
-                                    </div>
-
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor={`pay-cash-${index}`}>Uang diterima</Label>
-                                        <Input
-                                            id={`pay-cash-${index}`}
-                                            inputMode="decimal"
-                                            value={row.cash_received}
-                                            disabled={!method?.is_cash}
-                                            onChange={(e) => updatePayment(index, { cash_received: e.target.value })}
-                                            placeholder={method?.is_cash ? row.amount : '—'}
-                                            aria-invalid={cashErr ? true : undefined}
-                                            aria-describedby={cashErr ? `pay-cash-${index}-error` : undefined}
-                                            className="text-right tabular-nums"
-                                        />
-                                        <FieldError id={`pay-cash-${index}-error`} message={cashErr} />
-                                    </div>
-
-                                    <div className="sm:col-span-2 lg:col-span-5">
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="ghost"
-                                            onClick={() => removePaymentRow(index)}
-                                        >
-                                            Hapus pembayaran
-                                        </Button>
-                                    </div>
-                                </div>
-                            );
-                        })}
-
-                        <FieldError id="pos-payments-error" message={errorFor('payments')} />
-                        {paymentMethods.length === 0 ? (
-                            <Alert id="pos-no-method" variant="destructive">
-                                Belum ada metode pembayaran aktif. Tambahkan dulu di master metode pembayaran.
-                            </Alert>
-                        ) : null}
-                        {remaining !== 0 && allocated > 0 ? (
-                            <Alert id="pos-payment-remaining" variant="warning">
-                                Selisih alokasi terhadap total: <span className="tabular-nums font-medium">{formatDecimal(remaining.toFixed(4), 4)}</span>
-                            </Alert>
-                        ) : null}
-                    </section>
-
-                    <section
-                        id="pos-totals"
-                        className="flex flex-wrap items-end justify-between gap-4 rounded-lg border border-border bg-card p-4"
-                    >
-                        <dl className="grid gap-1 text-sm">
-                            <div className="flex items-baseline gap-3">
-                                <dt className="font-medium text-text-secondary">Total</dt>
-                                <dd id="pos-total" className="text-[1.75rem] leading-8 font-bold tracking-[-0.025em] tabular-nums text-foreground">
-                                    {formatDecimal(total.toFixed(4), 4)}
-                                </dd>
+                        <dl className="space-y-1.5 rounded-md border border-border bg-surface-subtle p-3 text-sm">
+                            <div className="flex justify-between gap-2">
+                                <dt className="text-muted-foreground">Jumlah item</dt>
+                                <dd className="font-medium tabular-nums">{cart.length} baris</dd>
                             </div>
-                            <div className="flex items-baseline gap-3">
-                                <dt className="text-muted-foreground">Kembalian</dt>
-                                <dd id="pos-change" className="text-base font-semibold tabular-nums text-success-text">
-                                    {formatDecimal((Number.isFinite(change) ? change : 0).toFixed(4), 4)}
+                            <div className="flex justify-between gap-2">
+                                <dt className="text-muted-foreground">Perkiraan total</dt>
+                                <dd className="font-semibold tabular-nums">{formatMoneyScaled(totalScaled)}</dd>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                                <dt className="text-muted-foreground">Total alokasi</dt>
+                                <dd className="font-medium tabular-nums">{formatMoneyScaled(allocatedScaled)}</dd>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                                <dt className="text-muted-foreground">Perkiraan kembalian</dt>
+                                <dd className="font-semibold tabular-nums text-success-text">
+                                    {formatMoneyScaled(changeScaled)}
                                 </dd>
                             </div>
                         </dl>
 
-                        <Button
-                            id="pos-submit"
-                            type="submit"
-                            size="lg"
-                            loading={processing}
-                            disabled={cart.length === 0}
-                        >
-                            {processing ? 'Menyimpan…' : 'Selesaikan pembayaran'}
-                        </Button>
-                    </section>
-                </form>
-
-                <section className="space-y-3">
-                    <h2 className="text-lg font-semibold">Penjualan terakhir</h2>
-
-                    {recent.length === 0 ? (
-                        <EmptyState title="Belum ada penjualan." className="py-6" />
-                    ) : (
-                        <Table>
-                            <TableHeader>
-                                <tr>
-                                    <TableHead>Nomor</TableHead>
-                                    <TableHead>Tanggal</TableHead>
-                                    <TableHead numeric>Total</TableHead>
-                                    <TableHead>Aksi</TableHead>
-                                </tr>
-                            </TableHeader>
-                            <TableBody>
-                                {recent.map((row) => (
-                                    <TableRow key={row.id}>
-                                        <TableCell className="font-mono text-xs">{row.document_number}</TableCell>
-                                        <TableCell className="tabular-nums">{row.transaction_date}</TableCell>
-                                        <TableCell numeric>
-                                            {formatDecimal(row.total_amount, 4)}
-                                        </TableCell>
-                                        <TableCell>
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="ghost"
-                                                onClick={() => router.get(`/pos/sales/${row.id}`)}
-                                            >
-                                                Struk
-                                            </Button>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    )}
-                </section>
-                </div>
+                        <AlertDialogFooter>
+                            <AlertDialogCancel disabled={submitting}>Batal</AlertDialogCancel>
+                            <AlertDialogAction
+                                id="pos-confirm-submit"
+                                disabled={submitting}
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    executeCheckout();
+                                }}
+                            >
+                                {submitting ? 'Memproses…' : 'Konfirmasi & simpan'}
+                            </AlertDialogAction>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
             </AppShell>
         </>
     );

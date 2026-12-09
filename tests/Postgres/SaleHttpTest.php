@@ -266,6 +266,81 @@ class SaleHttpTest extends TestCase
 
     // ---------------------------------------------------------- helpers
 
+    /**
+     * CRIT-02-B: lookup idempotency read-only mematuhi auth, permission,
+     * business & location scope, dan mengembalikan hasil minimal tanpa HPP.
+     */
+    public function test_idempotency_lookup_returns_persisted_sale_and_enforces_scope(): void
+    {
+        $f = $this->fixture(['sales.manage']);
+        $this->seedStock($f, '10');
+
+        // Guest ditolak
+        $this->get('/pos/idempotency/any-key')->assertRedirect('/login');
+
+        // User tanpa sales.manage ditolak 403
+        $noPerm = $this->fixture(['products.view']);
+        $this->asActor($noPerm['actor'])->get('/pos/idempotency/any-key')->assertForbidden();
+
+        // Kunci belum ada -> found: false
+        $this->asActor($f['actor'])
+            ->getJson('/pos/idempotency/belum-ada')
+            ->assertOk()
+            ->assertExactJson(['found' => false, 'status' => 'not_found']);
+
+        // Posting penjualan -> lookup mengembalikan transaksi tersimpan tanpa HPP
+        $key = 'lookup-'.Str::random(8);
+        $this->asActor($f['actor'])->post('/pos', $this->payload($f, ['idempotency_key' => $key]))->assertRedirect();
+
+        $sale = Sale::query()->where('business_id', $f['actor']->business_id)->where('idempotency_key', $key)->sole();
+
+        $res = $this->asActor($f['actor'])
+            ->getJson("/pos/idempotency/{$key}")
+            ->assertOk()
+            ->assertJson([
+                'found' => true,
+                'status' => 'completed',
+                'sale' => [
+                    'id' => $sale->id,
+                    'document_number' => $sale->document_number,
+                    'total_amount' => '2000.0000',
+                    'receipt_url' => "/pos/sales/{$sale->id}",
+                ],
+            ]);
+
+        $this->assertStringNotContainsString('hpp', strtolower((string) $res->getContent()));
+
+        // Business lain tidak bisa melihat kunci ini
+        $other = $this->fixture(['sales.manage']);
+        $this->asActor($other['actor'])
+            ->getJson("/pos/idempotency/{$key}")
+            ->assertOk()
+            ->assertExactJson(['found' => false, 'status' => 'not_found']);
+    }
+
+    /**
+     * GAP-02-B: halaman POS mengirim kuantitas stok tersedia per lokasi yang
+     * diizinkan tanpa membocorkan HPP atau nilai persediaan.
+     */
+    public function test_pos_page_exposes_available_stock_quantity_only_without_cost(): void
+    {
+        $f = $this->fixture(['sales.manage']);
+        $this->seedStock($f, '12.500000', '750');
+
+        $locId = $f['location']->id;
+        $prodId = $f['product']->id;
+
+        $response = $this->asActor($f['actor'])->get('/pos')->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('sales/Index')
+            ->where('catalog.0.product_id', $prodId)
+            ->where("stockByLocation.{$locId}.{$prodId}", '12.500000'));
+
+        $body = strtolower((string) $response->getContent());
+        $this->assertStringNotContainsString('average_unit_cost', $body);
+        $this->assertStringNotContainsString('inventory_value', $body);
+    }
+
     private function asActor(User $user): static
     {
         return $this->actingAs($user)->withSession([

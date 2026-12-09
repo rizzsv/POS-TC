@@ -6,6 +6,7 @@ use App\Exceptions\DomainException;
 use App\Http\Controllers\Concerns\MapsDomainErrors;
 use App\Http\Requests\Sales\StoreSaleRequest;
 use App\Models\Account;
+use App\Models\InventoryBalance;
 use App\Models\Location;
 use App\Models\PaymentMethod;
 use App\Models\Product;
@@ -15,6 +16,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\RequestAccessContext;
 use App\Services\SaleService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -79,6 +81,7 @@ class SaleController extends Controller
 
                 return [
                     'product_unit_id' => $pu->id,
+                    'product_id' => $pu->product_id,
                     'sku' => (string) ($product?->getAttribute('sku') ?? ''),
                     'name' => (string) ($product?->getAttribute('name') ?? ''),
                     'unit' => (string) ($unit?->getAttribute('name') ?? ''),
@@ -89,6 +92,24 @@ class SaleController extends Controller
                 ];
             })
             ->values();
+
+        // GAP-02-B: kirim hanya kuantitas stok tersedia per lokasi yang diizinkan
+        // (tanpa HPP atau nilai persediaan). Backend tetap otoritas final saat checkout.
+        $stockByLocation = [];
+
+        if ($allowedIds !== [] && $productLookup->isNotEmpty()) {
+            $balances = InventoryBalance::query()
+                ->where('business_id', $actor->business_id)
+                ->whereIn('location_id', $allowedIds)
+                ->whereIn('product_id', $productLookup->keys()->all())
+                ->get(['location_id', 'product_id', 'quantity']);
+
+            foreach ($balances as $balance) {
+                $locId = (string) $balance->location_id;
+                $prodId = (string) $balance->product_id;
+                $stockByLocation[$locId][$prodId] = (string) $balance->quantity;
+            }
+        }
 
         $methods = PaymentMethod::query()
             ->where('business_id', $actor->business_id)
@@ -132,9 +153,50 @@ class SaleController extends Controller
         return Inertia::render('sales/Index', [
             'locations' => $locations,
             'catalog' => $catalog,
+            'stockByLocation' => $stockByLocation,
             'paymentMethods' => $methods,
             'accounts' => $accounts,
             'recent' => $recent,
+        ]);
+    }
+
+    /**
+     * CRIT-02-B: lookup read-only hasil checkout berdasarkan `idempotency_key`
+     * yang sudah tersimpan di tabel `sales` (dibatasi business & lokasi aktor).
+     */
+    public function lookupIdempotency(Request $request, string $key): JsonResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $allowedIds = $this->access->allowedLocationIds($request, $actor);
+
+        $trimmedKey = trim($key);
+
+        if ($trimmedKey === '' || strlen($trimmedKey) > 120 || $allowedIds === []) {
+            return response()->json(['found' => false, 'status' => 'not_found']);
+        }
+
+        $sale = Sale::query()
+            ->where('business_id', $actor->business_id)
+            ->where('idempotency_key', $trimmedKey)
+            ->whereIn('location_id', $allowedIds)
+            ->first(['id', 'document_number', 'transaction_date', 'total_amount', 'change_amount', 'status']);
+
+        if ($sale === null) {
+            return response()->json(['found' => false, 'status' => 'not_found']);
+        }
+
+        return response()->json([
+            'found' => true,
+            'status' => 'completed',
+            'sale' => [
+                'id' => $sale->id,
+                'document_number' => $sale->document_number,
+                'transaction_date' => (string) $sale->getAttribute('transaction_date'),
+                'total_amount' => (string) $sale->total_amount,
+                'change_amount' => (string) $sale->change_amount,
+                'receipt_url' => route('sales.show', $sale->id, false),
+            ],
         ]);
     }
 

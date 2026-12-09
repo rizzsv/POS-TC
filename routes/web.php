@@ -144,6 +144,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::middleware('permission:sales.manage')->group(function () {
         Route::get('/pos', [SaleController::class, 'index'])->name('sales.index');
         Route::post('/pos', [SaleController::class, 'store'])->name('sales.store');
+        Route::get('/pos/idempotency/{key}', [SaleController::class, 'lookupIdempotency'])->name('sales.idempotency.show');
         Route::get('/pos/sales', [SaleController::class, 'history'])->name('sales.history');
         // Struk harus dapat dibuka kasir lain yang berizin, jadi tidak dibatasi
         // pada pembuat transaksi; business scope tetap ditegakkan di controller.
