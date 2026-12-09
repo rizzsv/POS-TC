@@ -9,8 +9,8 @@ use App\Models\Location;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\User;
+use App\Services\Concerns\RetriesDeadlocks;
 use Brick\Math\BigDecimal;
-use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -39,6 +39,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class InventoryService
 {
+    use RetriesDeadlocks;
+
     public const SCOPE_OPENING = 'opening';
 
     /**
@@ -112,7 +114,11 @@ class InventoryService
 
                     return $movements;
                 });
-            } catch (UniqueConstraintViolationException) {
+            } catch (UniqueConstraintViolationException $e) {
+                if (! $this->isIdempotencyConstraintViolation($e, 'inventory_idempotency_unique')) {
+                    throw $e;
+                }
+
                 // Request paralel memenangkan klaim kunci. Kembalikan hasilnya.
                 $existing = $this->existingIdempotentResult($actor, $idempotencyKey, $payloadHash);
 
@@ -246,7 +252,7 @@ class InventoryService
             // I8: mutasi wajib menunjuk dokumen sumber. Pembelian mengirimkan
             // nomor dokumennya; tanpa dokumen (opening/issue) dipakai label
             // internal yang eksplisit, bukan penyamar dokumen transaksi.
-            $sourceReference = $sourceReference !== null
+            $lineReference = $sourceReference !== null
                 ? $sourceReference.':'.$product->sku
                 : $this->sourceReference($movementType, $actor, $location, $product->sku);
 
@@ -261,7 +267,7 @@ class InventoryService
                 'quantity_after' => (string) $newQty,
                 'inventory_value_after' => (string) $newValue,
                 'average_cost_after' => (string) $newCost,
-                'source_reference' => $sourceReference,
+                'source_reference' => $lineReference,
                 'physical_date' => $line['physical_date'],
                 'posted_at' => $now,
                 'created_by' => $actor->id,
@@ -276,7 +282,7 @@ class InventoryService
                 'product_id' => $productId,
                 'stock_movement_id' => $movement->id,
                 'event_type' => $movementType,
-                'source_reference' => $sourceReference,
+                'source_reference' => $lineReference,
                 'quantity_before' => (string) $currentQty,
                 'inventory_value_before' => (string) $currentValue,
                 'average_cost_before' => (string) $currentCost,
@@ -434,46 +440,11 @@ class InventoryService
     }
 
     /**
-     * Mengulang transaksi terbatas ketika PostgreSQL melaporkan deadlock.
-     *
-     * Pengurutan kunci sudah mencegah sebagian besar deadlock; retry di sini
-     * menangani kasus yang tidak dapat dihindari (mis. dua transaksi membuat
-     * baris saldo yang sama). Batasnya tetap, bukan percobaan tanpa akhir.
-     *
-     * @template T
-     *
-     * @param  callable(): T  $callback
-     * @return T
-     */
-    private function withDeadlockRetry(callable $callback): mixed
-    {
-        for ($attempt = 1; ; $attempt++) {
-            try {
-                return $callback();
-            } catch (QueryException $e) {
-                if (! $this->isDeadlock($e) || $attempt >= self::DEADLOCK_ATTEMPTS) {
-                    throw $e;
-                }
-
-                usleep(20_000 * $attempt);
-            }
-        }
-    }
-
-    private function isDeadlock(QueryException $e): bool
-    {
-        $message = $e->getMessage();
-
-        return str_contains($message, 'deadlock detected')
-            || str_contains($message, 'could not serialize access');
-    }
-
-    /**
      * Memposting barang masuk dari dokumen sumber (kontrak FT-05/FT-10).
      *
-     * Belum ada jalur pengguna yang memanggil ini: modul pembelian belum
-     * tersedia. Method ini disediakan sebagai kontrak service dan diuji lewat
-     * test adapter, bukan sebagai endpoint.
+     * Ketika dipanggil dari dalam transaksi luar (mis. PurchaseService),
+     * langsung menulis dalam transaksi pemanggil tanpa nested retry agar
+     * deadlock mengulang seluruh transaksi dari awal.
      *
      * @param  array<int, array{product_id: string, quantity: string|int|float, inventory_value: string|int|float, physical_date: string}>  $lines
      * @return array<int, StockMovement>
@@ -482,16 +453,24 @@ class InventoryService
     {
         $this->assertLocationInScope($actor, $location);
 
-        return $this->withDeadlockRetry(fn (): array => DB::transaction(
-            fn (): array => $this->postLines($actor, $location, $lines, StockMovement::TYPE_RECEIPT, $sourceReference),
-        ));
+        if (DB::transactionLevel() > 0) {
+            return $this->postLines($actor, $location, $lines, StockMovement::TYPE_RECEIPT, $sourceReference);
+        }
+
+        return $this->withDeadlockRetry(
+            fn (): array => DB::transaction(
+                fn (): array => $this->postLines($actor, $location, $lines, StockMovement::TYPE_RECEIPT, $sourceReference),
+            ),
+            self::DEADLOCK_ATTEMPTS,
+        );
     }
 
     /**
      * Memposting barang keluar (kontrak FT-10).
      *
      * Nilai keluar dihitung dari HPP berjalan, bukan dari nilai kiriman.
-     * Sebelum FT-10 tersedia, method ini hanya dipakai test adapter.
+     * Ketika dipanggil dari dalam transaksi luar (mis. SaleService), langsung
+     * menulis dalam transaksi pemanggil tanpa nested retry.
      *
      * @param  array<int, array{product_id: string, quantity: string|int|float, physical_date: string}>  $lines
      * @return array<int, StockMovement>
@@ -500,9 +479,16 @@ class InventoryService
     {
         $this->assertLocationInScope($actor, $location);
 
-        return $this->withDeadlockRetry(fn (): array => DB::transaction(
-            fn (): array => $this->postLines($actor, $location, $lines, StockMovement::TYPE_ISSUE, $sourceReference),
-        ));
+        if (DB::transactionLevel() > 0) {
+            return $this->postLines($actor, $location, $lines, StockMovement::TYPE_ISSUE, $sourceReference);
+        }
+
+        return $this->withDeadlockRetry(
+            fn (): array => DB::transaction(
+                fn (): array => $this->postLines($actor, $location, $lines, StockMovement::TYPE_ISSUE, $sourceReference),
+            ),
+            self::DEADLOCK_ATTEMPTS,
+        );
     }
 
     /**

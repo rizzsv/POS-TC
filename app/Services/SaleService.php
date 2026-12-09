@@ -13,10 +13,10 @@ use App\Models\SaleItem;
 use App\Models\SalePayment;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\Concerns\RetriesDeadlocks;
 use App\Services\Inventory\InventoryMath;
 use App\Services\Inventory\InventoryService;
 use Brick\Math\BigDecimal;
-use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -45,6 +45,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class SaleService
 {
+    use RetriesDeadlocks;
+
     public const DEADLOCK_ATTEMPTS = 3;
 
     public function __construct(
@@ -96,6 +98,14 @@ class SaleService
 
         $payloadHash = $this->payloadHash($actor, $location, $transactionDate, $prepared, $settlement);
 
+        // Fast-path optimasi untuk retry duplikat agar tidak mengunci baris
+        // sequence harian; unique constraint di dalam transaksi tetap otoritas.
+        $existing = $this->existingByIdempotency($actor, $idempotencyKey, $payloadHash);
+
+        if ($existing !== null) {
+            return $existing;
+        }
+
         return $this->withDeadlockRetry(function () use (
             $actor, $location, $transactionDate, $prepared, $settlement,
             $total, $idempotencyKey, $payloadHash
@@ -127,7 +137,11 @@ class SaleService
 
                     return $sale->load(['items', 'payments']);
                 });
-            } catch (UniqueConstraintViolationException) {
+            } catch (UniqueConstraintViolationException $e) {
+                if (! $this->isIdempotencyConstraintViolation($e, 'sales_idempotency_unique')) {
+                    throw $e;
+                }
+
                 $existing = $this->existingByIdempotency($actor, $idempotencyKey, $payloadHash);
 
                 if ($existing === null) {
@@ -140,7 +154,7 @@ class SaleService
 
                 return $existing;
             }
-        });
+        }, self::DEADLOCK_ATTEMPTS);
     }
 
     /**
@@ -404,7 +418,12 @@ class SaleService
         $hppByProduct = [];
 
         foreach ($movements as $movement) {
-            $hppByProduct[(string) $movement->getAttribute('product_id')] = InventoryMath::unitCost($movement->average_cost_after);
+            // HPP per unit keluar diturunkan dari nilai keluar dan kuantitas
+            // keluar aktual, bukan `average_cost_after` (yang bernilai 0 ketika
+            // penjualan menghabiskan stok terakhir).
+            $outValue = InventoryMath::value((string) $movement->getAttribute('value_delta'))->abs();
+            $outQty = InventoryMath::qty((string) $movement->getAttribute('quantity_delta'))->abs();
+            $hppByProduct[(string) $movement->getAttribute('product_id')] = InventoryMath::averageCost($outValue, $outQty);
         }
 
         foreach ($prepared as $line) {
@@ -564,30 +583,5 @@ class SaleService
             'lines' => $lines,
             'payments' => $payments,
         ]));
-    }
-
-    /**
-     * @template T
-     *
-     * @param  callable(): T  $callback
-     * @return T
-     */
-    private function withDeadlockRetry(callable $callback): mixed
-    {
-        for ($attempt = 1; ; $attempt++) {
-            try {
-                return $callback();
-            } catch (QueryException $e) {
-                $message = $e->getMessage();
-                $isDeadlock = str_contains($message, 'deadlock detected')
-                    || str_contains($message, 'could not serialize access');
-
-                if (! $isDeadlock || $attempt >= self::DEADLOCK_ATTEMPTS) {
-                    throw $e;
-                }
-
-                usleep(20_000 * $attempt);
-            }
-        }
     }
 }

@@ -71,4 +71,40 @@ abstract class TestCase extends BaseTestCase
 
         parent::setUp();
     }
+
+    /**
+     * Guard keselamatan database: dijalankan setelah konfigurasi aplikasi siap
+     * namun SEBELUM trait RefreshDatabase / DatabaseTruncation menyentuh DB.
+     */
+    protected function setUpTraits(): array
+    {
+        $this->assertSafeTestDatabase();
+
+        return parent::setUpTraits();
+    }
+
+    /**
+     * Menolak semua database selain SQLite `:memory:` atau PostgreSQL
+     * dengan nama berakhiran `_test`.
+     */
+    protected function assertSafeTestDatabase(?string $driver = null, ?string $database = null): void
+    {
+        $connection = (string) config('database.default', '');
+        $resolvedDriver = $driver ?? (string) config("database.connections.{$connection}.driver", '');
+        $resolvedDatabase = $database ?? (string) config("database.connections.{$connection}.database", '');
+
+        $isSafeSqlite = $resolvedDriver === 'sqlite' && $resolvedDatabase === ':memory:';
+        $isSafePostgres = $resolvedDriver === 'pgsql'
+            && $resolvedDatabase !== ''
+            && str_ends_with($resolvedDatabase, '_test');
+
+        if (! $isSafeSqlite && ! $isSafePostgres) {
+            throw new \RuntimeException(sprintf(
+                'TEST DATABASE GUARD: menolak eksekusi tes pada driver=%s database=%s. '
+                .'Hanya sqlite :memory: atau pgsql *_test yang diizinkan.',
+                $resolvedDriver ?: '(kosong)',
+                $resolvedDatabase ?: '(kosong)',
+            ));
+        }
+    }
 }

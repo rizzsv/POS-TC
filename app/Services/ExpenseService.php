@@ -7,9 +7,9 @@ use App\Models\Account;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\User;
+use App\Services\Concerns\RetriesDeadlocks;
 use App\Services\Inventory\InventoryMath;
 use Brick\Math\BigDecimal;
-use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -32,6 +32,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ExpenseService
 {
+    use RetriesDeadlocks;
+
     public const DEADLOCK_ATTEMPTS = 3;
 
     public function __construct(private readonly CashService $cash) {}
@@ -96,6 +98,14 @@ class ExpenseService
             'description' => $trimmed,
         ]));
 
+        // Fast-path optimasi untuk retry duplikat; unique constraint di dalam
+        // transaksi tetap menjadi otoritas final.
+        $existing = $this->existingByIdempotency($actor, $idempotencyKey, $payloadHash);
+
+        if ($existing !== null) {
+            return $existing;
+        }
+
         return $this->withDeadlockRetry(function () use (
             $actor, $category, $account, $paidAt, $value, $trimmed, $idempotencyKey, $payloadHash
         ): Expense {
@@ -130,7 +140,11 @@ class ExpenseService
 
                     return $expense;
                 });
-            } catch (UniqueConstraintViolationException) {
+            } catch (UniqueConstraintViolationException $e) {
+                if (! $this->isIdempotencyConstraintViolation($e, 'expenses_idempotency_unique')) {
+                    throw $e;
+                }
+
                 $existing = $this->existingByIdempotency($actor, $idempotencyKey, $payloadHash);
 
                 if ($existing === null) {
@@ -143,7 +157,7 @@ class ExpenseService
 
                 return $existing;
             }
-        });
+        }, self::DEADLOCK_ATTEMPTS);
     }
 
     public function existingByIdempotency(User $actor, string $idempotencyKey, ?string $payloadHash = null): ?Expense
@@ -221,31 +235,6 @@ class ExpenseService
                 'EXPENSE_DATE_FUTURE',
                 Response::HTTP_UNPROCESSABLE_ENTITY,
             );
-        }
-    }
-
-    /**
-     * @template T
-     *
-     * @param  callable(): T  $callback
-     * @return T
-     */
-    private function withDeadlockRetry(callable $callback): mixed
-    {
-        for ($attempt = 1; ; $attempt++) {
-            try {
-                return $callback();
-            } catch (QueryException $e) {
-                $message = $e->getMessage();
-                $isDeadlock = str_contains($message, 'deadlock detected')
-                    || str_contains($message, 'could not serialize access');
-
-                if (! $isDeadlock || $attempt >= self::DEADLOCK_ATTEMPTS) {
-                    throw $e;
-                }
-
-                usleep(20_000 * $attempt);
-            }
         }
     }
 

@@ -9,13 +9,14 @@ use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\PurchaseDocument;
 use App\Models\PurchaseItem;
+use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\Concerns\RetriesDeadlocks;
 use App\Services\Inventory\InventoryMath;
 use App\Services\Inventory\InventoryService;
 use Brick\Math\BigDecimal;
-use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -43,6 +44,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class PurchaseService
 {
+    use RetriesDeadlocks;
+
     public const DEADLOCK_ATTEMPTS = 3;
 
     public function __construct(
@@ -93,6 +96,14 @@ class PurchaseService
 
         $payloadHash = $this->payloadHash($actor, $location, $supplier, $account, $transactionDate, $shipping, $prepared, $notes);
 
+        // Fast-path optimasi untuk retry duplikat; unique constraint di dalam
+        // transaksi tetap menjadi otoritas final.
+        $existing = $this->existingByIdempotency($actor, $idempotencyKey, $payloadHash);
+
+        if ($existing !== null) {
+            return $existing;
+        }
+
         return $this->withDeadlockRetry(function () use (
             $actor, $location, $supplier, $account, $transactionDate, $notes,
             $prepared, $allocated, $shipping, $grossAmount, $totalAmount, $idempotencyKey, $payloadHash
@@ -107,13 +118,17 @@ class PurchaseService
                         $notes, $grossAmount, $shipping, $totalAmount, $idempotencyKey, $payloadHash,
                     );
 
-                    $this->createItems($document, $prepared, $allocated);
-                    $this->postStock($actor, $location, $document, $prepared, $allocated);
+                    $movements = $this->postStock($actor, $location, $document, $prepared, $allocated);
+                    $this->createItems($document, $prepared, $allocated, $movements);
                     $this->recordCashOutflow($actor, $account, $document, $totalAmount, $transactionDate);
 
                     return $document->load('items');
                 });
-            } catch (UniqueConstraintViolationException) {
+            } catch (UniqueConstraintViolationException $e) {
+                if (! $this->isIdempotencyConstraintViolation($e, 'purchase_documents_idempotency_unique')) {
+                    throw $e;
+                }
+
                 // Kunci idempotency yang sama sudah dipakai request lain.
                 $existing = $this->existingByIdempotency($actor, $idempotencyKey, $payloadHash);
 
@@ -127,7 +142,7 @@ class PurchaseService
 
                 return $existing;
             }
-        });
+        }, self::DEADLOCK_ATTEMPTS);
     }
 
     /**
@@ -346,14 +361,25 @@ class PurchaseService
     /**
      * @param  array<int, array<string, mixed>>  $prepared
      * @param  array<int, BigDecimal>  $allocated
+     * @param  array<int, StockMovement>  $movements
      */
-    private function createItems(PurchaseDocument $document, array $prepared, array $allocated): void
+    private function createItems(PurchaseDocument $document, array $prepared, array $allocated, array $movements): void
     {
+        /** @var array<string, array<int, string>> $costQueues */
+        $costQueues = [];
+
+        foreach ($movements as $movement) {
+            $productId = (string) $movement->getAttribute('product_id');
+            $costQueues[$productId][] = (string) InventoryMath::unitCost($movement->average_cost_after);
+        }
+
         foreach ($prepared as $index => $line) {
             /** @var ProductUnit $productUnit */
             $productUnit = $line['product_unit'];
 
             $acquisition = InventoryMath::value($line['line_value']->plus($allocated[$index]));
+            $productId = (string) $productUnit->product_id;
+            $averageCostAfter = array_shift($costQueues[$productId]) ?? (string) InventoryMath::unitCost('0');
 
             PurchaseItem::query()->create([
                 'id' => (string) Str::orderedUuid(),
@@ -370,6 +396,7 @@ class PurchaseService
                 'line_value' => (string) $line['line_value'],
                 'allocated_shipping_cost' => (string) $allocated[$index],
                 'acquisition_value' => (string) $acquisition,
+                'average_cost_after' => $averageCostAfter,
             ]);
         }
     }
@@ -379,6 +406,7 @@ class PurchaseService
      *
      * @param  array<int, array<string, mixed>>  $prepared
      * @param  array<int, BigDecimal>  $allocated
+     * @return array<int, StockMovement>
      */
     private function postStock(
         User $actor,
@@ -386,7 +414,7 @@ class PurchaseService
         PurchaseDocument $document,
         array $prepared,
         array $allocated,
-    ): void {
+    ): array {
         $lines = [];
 
         foreach ($prepared as $index => $line) {
@@ -403,7 +431,7 @@ class PurchaseService
             ];
         }
 
-        $this->inventory->postReceipt($actor, $location, $lines, $document->document_number);
+        return $this->inventory->postReceipt($actor, $location, $lines, $document->document_number);
     }
 
     private function recordCashOutflow(
@@ -536,30 +564,5 @@ class PurchaseService
             'lines' => $lines,
             'notes' => $notes,
         ]));
-    }
-
-    /**
-     * @template T
-     *
-     * @param  callable(): T  $callback
-     * @return T
-     */
-    private function withDeadlockRetry(callable $callback): mixed
-    {
-        for ($attempt = 1; ; $attempt++) {
-            try {
-                return $callback();
-            } catch (QueryException $e) {
-                $message = $e->getMessage();
-                $isDeadlock = str_contains($message, 'deadlock detected')
-                    || str_contains($message, 'could not serialize access');
-
-                if (! $isDeadlock || $attempt >= self::DEADLOCK_ATTEMPTS) {
-                    throw $e;
-                }
-
-                usleep(20_000 * $attempt);
-            }
-        }
     }
 }
