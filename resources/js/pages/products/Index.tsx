@@ -712,7 +712,7 @@ function AddUnitForm({
     }
 
     return (
-        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-5" noValidate>
+        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5" noValidate>
             <div className="space-y-1.5 sm:col-span-2">
                 <label htmlFor="add-unit" className="text-sm font-medium">
                     Satuan kemasan

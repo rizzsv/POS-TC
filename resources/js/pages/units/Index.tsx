@@ -52,7 +52,7 @@ export default function UnitsIndex({ units, can }: Props) {
                     <section className="space-y-3 rounded-md border p-4">
                         <h2 className="text-lg font-medium">Tambah satuan</h2>
 
-                        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-4" noValidate>
+                        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" noValidate>
                             <div className="space-y-1.5">
                                 <label htmlFor="unit-code" className="text-sm font-medium">
                                     Kode

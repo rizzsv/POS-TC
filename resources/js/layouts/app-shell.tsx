@@ -23,7 +23,7 @@ import {
     X,
     type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -165,6 +165,15 @@ export function AppShell({
     const currentUrl = page.url;
     const [collapsed, setCollapsed] = useState(persistedCollapsed);
     const [mobileOpen, setMobileOpen] = useState(false);
+    const menuTriggerRef = useRef<HTMLButtonElement>(null);
+    const mobileCloseRef = useRef<HTMLButtonElement>(null);
+
+    const closeMobileDrawer = () => {
+        setMobileOpen(false);
+        requestAnimationFrame(() => {
+            menuTriggerRef.current?.focus();
+        });
+    };
 
     const toggleCollapsed = () => {
         setCollapsed((prev) => {
@@ -183,9 +192,13 @@ export function AppShell({
 
     useEffect(() => {
         if (!mobileOpen) return;
+        mobileCloseRef.current?.focus();
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
                 setMobileOpen(false);
+                requestAnimationFrame(() => {
+                    menuTriggerRef.current?.focus();
+                });
             }
         };
         window.addEventListener('keydown', onKeyDown);
@@ -246,6 +259,12 @@ export function AppShell({
 
     return (
         <div className="flex min-h-screen w-full bg-surface-subtle text-foreground print:block print:bg-background">
+            <a
+                href="#main-content"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground focus:ring-2 focus:ring-ring focus:outline-none"
+            >
+                Langsung ke konten utama
+            </a>
             {/* Desktop & Laptop Sidebar */}
             <aside
                 data-slot="app-sidebar"
@@ -274,6 +293,7 @@ export function AppShell({
                         variant="ghost"
                         size="sm"
                         aria-label={collapsed ? 'Perluas navigasi' : 'Perkecil navigasi'}
+                        aria-expanded={!collapsed}
                         onClick={toggleCollapsed}
                         className="size-8 p-0"
                     >
@@ -306,6 +326,7 @@ export function AppShell({
             {/* Tablet & Mobile Drawer */}
             {mobileOpen ? (
                 <div
+                    id="mobile-nav-drawer"
                     role="dialog"
                     aria-modal="true"
                     aria-label="Menu navigasi"
@@ -314,7 +335,7 @@ export function AppShell({
                     <div
                         className="fixed inset-0 bg-foreground/40"
                         aria-hidden="true"
-                        onClick={() => setMobileOpen(false)}
+                        onClick={closeMobileDrawer}
                     />
                     <div className="relative z-10 flex h-full w-64 max-w-[85vw] flex-col border-r border-border bg-card">
                         <div className="flex h-14 items-center justify-between border-b border-border px-3">
@@ -331,11 +352,12 @@ export function AppShell({
                                 </div>
                             </div>
                             <Button
+                                ref={mobileCloseRef}
                                 type="button"
                                 variant="ghost"
                                 size="sm"
                                 aria-label="Tutup menu navigasi"
-                                onClick={() => setMobileOpen(false)}
+                                onClick={closeMobileDrawer}
                                 className="size-8 p-0"
                             >
                                 <X className="size-4" />
@@ -361,13 +383,16 @@ export function AppShell({
 
             {/* Main Content Column */}
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-3 border-b border-border bg-card/95 px-4 py-2.5 backdrop-blur-xs print:hidden sm:px-6">
-                    <div className="flex min-w-0 items-center gap-3">
+                <header className="sticky top-0 z-30 flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-card/95 px-4 py-2.5 backdrop-blur-xs print:hidden sm:px-6">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
                         <Button
+                            ref={menuTriggerRef}
                             type="button"
                             variant="outline"
                             size="sm"
                             aria-label="Buka menu navigasi"
+                            aria-expanded={mobileOpen}
+                            aria-controls="mobile-nav-drawer"
                             onClick={() => setMobileOpen(true)}
                             className="size-9 shrink-0 p-0 lg:hidden"
                         >
@@ -382,10 +407,14 @@ export function AppShell({
                             ) : null}
                         </div>
                     </div>
-                    {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+                    {actions ? <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div> : null}
                 </header>
 
-                <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 print:max-w-none print:p-0 sm:px-6">
+                <main
+                    id="main-content"
+                    tabIndex={-1}
+                    className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 outline-none print:max-w-none print:p-0 sm:px-6"
+                >
                     {children}
                 </main>
             </div>
