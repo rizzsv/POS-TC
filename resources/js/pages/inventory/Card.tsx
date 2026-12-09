@@ -173,7 +173,7 @@ export default function InventoryCard({
                         <section
                             id="card-summary"
                             aria-busy={loading}
-                            className={`grid gap-4 rounded-lg border border-border border-t-2 border-t-surface-teal bg-card p-4 ${
+                            className={`grid gap-4 rounded-lg border border-border bg-card p-4 ${
                                 showCost ? 'sm:grid-cols-3' : 'sm:grid-cols-1'
                             }`}
                         >

@@ -414,7 +414,7 @@ export default function DashboardIndex({ summary, locations, filters, timezone }
 
                             <div
                                 id="kpi-cash-flow"
-                                className="overflow-hidden rounded-lg border border-border border-t-2 border-t-surface-teal bg-card"
+                                className="overflow-hidden rounded-lg border border-border bg-card"
                             >
                                 <div className="flex items-start justify-between gap-2 bg-surface-teal-subtle p-4">
                                     <div className="space-y-1">
@@ -463,7 +463,7 @@ export default function DashboardIndex({ summary, locations, filters, timezone }
                                 Pembelian dan persediaan
                             </h2>
 
-                            <div className="divide-y divide-border overflow-hidden rounded-lg border border-border border-t-2 border-t-surface-taupe bg-card">
+                            <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
                                 <MetricCell
                                     id="kpi-purchases"
                                     label="Pembelian"

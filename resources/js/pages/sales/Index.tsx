@@ -104,8 +104,20 @@ function newIdempotencyKey(): string {
     return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function emptyPaymentRow(amount = '', manualAmount = false): PaymentLine {
-    return { payment_method_id: '', account_id: '', amount, cash_received: '', manualAmount };
+const EMPTY_ERRORS: Record<string, string> = {};
+
+function emptyPaymentRow(amount = '', manualAmount = false, paymentMethodId = ''): PaymentLine {
+    return {
+        payment_method_id: paymentMethodId,
+        account_id: '',
+        amount,
+        cash_received: '',
+        manualAmount,
+    };
+}
+
+function formatRupiahScaled(scaled: bigint): string {
+    return `Rp${formatMoneyScaled(scaled)}`;
 }
 
 function normalizeNumericInput(raw: string): string {
@@ -120,14 +132,20 @@ export default function SalesIndex({
     accounts,
     recent,
 }: Props) {
-    const errors = usePage<{ errors?: Record<string, string> }>().props.errors ?? {};
+    const errors = usePage<{ errors?: Record<string, string> }>().props.errors ?? EMPTY_ERRORS;
+    const defaultCashMethodId = useMemo(
+        () => paymentMethods.find((m) => m.is_cash)?.id ?? '',
+        [paymentMethods],
+    );
 
     const [locationId, setLocationId] = useState(locations[0]?.id ?? '');
     const [transactionDate] = useState(() => today());
     const [idempotencyKey, setIdempotencyKey] = useState(() => newIdempotencyKey());
     const [search, setSearch] = useState('');
     const [cart, setCart] = useState<CartLine[]>([]);
-    const [paymentRows, setPaymentRows] = useState<PaymentLine[]>([emptyPaymentRow()]);
+    const [paymentRows, setPaymentRows] = useState<PaymentLine[]>(() => [
+        emptyPaymentRow('', false, paymentMethods.find((m) => m.is_cash)?.id ?? ''),
+    ]);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [uncertainMessage, setUncertainMessage] = useState<string | null>(null);
@@ -225,19 +243,51 @@ export default function SalesIndex({
 
     const remainingScaled = totalScaled - allocatedScaled;
 
-    const changeScaled = useMemo(() => {
-        let sum = 0n;
+    const cashSummary = useMemo(() => {
+        let hasCashRow = false;
+        let hasExplicitCashInput = false;
+        let cashAllocated = 0n;
+        let cashReceived = 0n;
+        let cashShortage = 0n;
+        let change = 0n;
+        const rowShortages: bigint[] = [];
+
         for (const row of paymentRows) {
             const method = methodById.get(row.payment_method_id);
-            if (!method?.is_cash) continue;
-            const amount = parseMoney(row.amount);
-            const received = row.cash_received.trim() === '' ? amount : parseMoney(row.cash_received);
-            if (received > amount) {
-                sum += received - amount;
+            if (!method?.is_cash) {
+                rowShortages.push(0n);
+                continue;
             }
+            hasCashRow = true;
+            const amount = parseMoney(row.amount);
+            const hasInput = row.cash_received.trim() !== '';
+            if (hasInput) {
+                hasExplicitCashInput = true;
+            }
+            const received = hasInput ? parseMoney(row.cash_received) : amount;
+            const shortage = hasInput && received < amount ? amount - received : 0n;
+            const rowChange = received > amount ? received - amount : 0n;
+
+            cashAllocated += amount;
+            cashReceived += received;
+            cashShortage += shortage;
+            change += rowChange;
+            rowShortages.push(shortage);
         }
-        return sum;
+
+        return {
+            hasCashRow,
+            hasExplicitCashInput,
+            cashAllocated,
+            cashReceived,
+            cashShortage,
+            change,
+            rowShortages,
+        };
     }, [paymentRows, methodById]);
+
+    const changeScaled = cashSummary.change;
+    const isCashInsufficient = cashSummary.cashShortage > 0n;
 
     const computeCartTotal = (lines: CartLine[]): bigint => {
         let sum = 0n;
@@ -252,14 +302,23 @@ export default function SalesIndex({
     const syncPaymentsToTotal = (nextTotal: bigint) => {
         setPaymentRows((prev) => {
             if (prev.length === 0) {
-                return [emptyPaymentRow(nextTotal > 0n ? formatMoneyPlain(nextTotal) : '', false)];
+                return [
+                    emptyPaymentRow(nextTotal > 0n ? formatMoneyPlain(nextTotal) : '', false, defaultCashMethodId),
+                ];
             }
 
             // Satu metode pembayaran: nominal otomatis mengikuti total keranjang.
+            // Input cash_received yang sudah diketik kasir dipertahankan (tidak ditimpa).
             if (prev.length === 1) {
                 const first = prev[0];
                 if (!first) {
-                    return [emptyPaymentRow(nextTotal > 0n ? formatMoneyPlain(nextTotal) : '', false)];
+                    return [
+                        emptyPaymentRow(
+                            nextTotal > 0n ? formatMoneyPlain(nextTotal) : '',
+                            false,
+                            defaultCashMethodId,
+                        ),
+                    ];
                 }
                 return [
                     {
@@ -372,11 +431,20 @@ export default function SalesIndex({
     const removePaymentRow = (index: number) => {
         if (submitting) return;
         setPaymentRows((prev) => {
-            const next = prev.length === 1 ? [emptyPaymentRow()] : prev.filter((_, i) => i !== index);
+            const next =
+                prev.length === 1
+                    ? [emptyPaymentRow('', false, defaultCashMethodId)]
+                    : prev.filter((_, i) => i !== index);
             if (next.length === 1) {
                 const only = next[0];
                 if (!only) {
-                    return [emptyPaymentRow(totalScaled > 0n ? formatMoneyPlain(totalScaled) : '', false)];
+                    return [
+                        emptyPaymentRow(
+                            totalScaled > 0n ? formatMoneyPlain(totalScaled) : '',
+                            false,
+                            defaultCashMethodId,
+                        ),
+                    ];
                 }
                 return [
                     {
@@ -439,7 +507,7 @@ export default function SalesIndex({
     };
 
     const executeCheckout = () => {
-        if (cart.length === 0 || submitting || activeSubmitRef.current) {
+        if (cart.length === 0 || submitting || activeSubmitRef.current || isCashInsufficient) {
             return;
         }
 
@@ -454,7 +522,7 @@ export default function SalesIndex({
                 setSubmitting(false);
                 setConfirmOpen(false);
                 setCart([]);
-                setPaymentRows([emptyPaymentRow()]);
+                setPaymentRows([emptyPaymentRow('', false, defaultCashMethodId)]);
                 setIdempotencyKey(newIdempotencyKey());
             },
             onError: () => {
@@ -481,7 +549,7 @@ export default function SalesIndex({
 
     const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        if (submitting || cart.length === 0) {
+        if (submitting || cart.length === 0 || isCashInsufficient) {
             return;
         }
         setConfirmOpen(true);
@@ -814,7 +882,13 @@ export default function SalesIndex({
                                     const methodErr = errorFor(`payments.${index}.payment_method_id`);
                                     const accountErr = errorFor(`payments.${index}.account_id`);
                                     const amountErr = errorFor(`payments.${index}.amount`);
-                                    const cashErr = errorFor(`payments.${index}.cash_received`);
+                                    const serverCashErr = errorFor(`payments.${index}.cash_received`);
+                                    const rowShortage = cashSummary.rowShortages[index] ?? 0n;
+                                    const cashErr =
+                                        serverCashErr ??
+                                        (rowShortage > 0n
+                                            ? `Uang kurang ${formatRupiahScaled(rowShortage)} dari nominal tunai.`
+                                            : undefined);
 
                                     return (
                                         <div
@@ -827,9 +901,14 @@ export default function SalesIndex({
                                                     id={`pay-method-${index}`}
                                                     value={row.payment_method_id}
                                                     disabled={submitting}
-                                                    onChange={(e) =>
-                                                        updatePayment(index, { payment_method_id: e.target.value })
-                                                    }
+                                                    onChange={(e) => {
+                                                        const nextMethodId = e.target.value;
+                                                        const nextMethod = methodById.get(nextMethodId);
+                                                        updatePayment(index, {
+                                                            payment_method_id: nextMethodId,
+                                                            ...(nextMethod?.is_cash ? {} : { cash_received: '' }),
+                                                        });
+                                                    }}
                                                     aria-invalid={methodErr ? true : undefined}
                                                     aria-describedby={
                                                         methodErr ? `pay-method-${index}-error` : undefined
@@ -908,11 +987,18 @@ export default function SalesIndex({
                                                     onChange={(e) =>
                                                         handleMoneyFieldChange(index, 'cash_received', e.target)
                                                     }
-                                                    placeholder={method?.is_cash ? formatMoneyInput(row.amount) : '—'}
+                                                    placeholder={method?.is_cash ? 'Masukkan uang diterima' : '—'}
                                                     aria-invalid={cashErr ? true : undefined}
                                                     aria-describedby={cashErr ? `pay-cash-${index}-error` : undefined}
                                                     className="text-right tabular-nums"
                                                 />
+                                                {!method?.is_cash ? (
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {row.payment_method_id === ''
+                                                            ? 'Pilih metode Tunai untuk mengisi uang diterima.'
+                                                            : 'Hanya berlaku untuk metode tunai.'}
+                                                    </p>
+                                                ) : null}
                                                 <FieldError id={`pay-cash-${index}-error`} message={cashErr} />
                                             </div>
 
@@ -949,11 +1035,11 @@ export default function SalesIndex({
 
                             <section
                                 id="pos-totals"
-                                className="space-y-3 rounded-lg border border-border border-t-2 border-t-surface-teal bg-card p-4"
+                                className="space-y-3 rounded-lg border border-border bg-card p-4"
                             >
-                                <dl className="space-y-1.5 text-sm">
+                                <dl className="space-y-2 text-sm">
                                     <div className="flex items-baseline justify-between gap-3">
-                                        <dt className="font-medium text-text-secondary">Perkiraan total</dt>
+                                        <dt className="font-medium text-text-secondary">Total belanja</dt>
                                         <dd
                                             id="pos-total"
                                             className="text-2xl font-bold tracking-tight tabular-nums text-foreground"
@@ -961,16 +1047,86 @@ export default function SalesIndex({
                                             {formatMoneyScaled(totalScaled)}
                                         </dd>
                                     </div>
-                                    <div className="flex items-baseline justify-between gap-3">
-                                        <dt className="text-muted-foreground">Perkiraan kembalian</dt>
-                                        <dd
-                                            id="pos-change"
-                                            className="text-base font-semibold tabular-nums text-success-text"
-                                        >
-                                            {formatMoneyScaled(changeScaled)}
+                                    <div className="flex items-baseline justify-between gap-3 border-t border-border/60 pt-2">
+                                        <dt className="text-muted-foreground">Nominal pembayaran</dt>
+                                        <dd id="pos-allocated" className="font-medium tabular-nums text-foreground">
+                                            {formatRupiahScaled(allocatedScaled)}
                                         </dd>
                                     </div>
+                                    {cashSummary.hasCashRow && paymentRows.length > 1 ? (
+                                        <div className="flex items-baseline justify-between gap-3">
+                                            <dt className="text-muted-foreground">Nominal tunai</dt>
+                                            <dd
+                                                id="pos-cash-allocated"
+                                                className="font-medium tabular-nums text-foreground"
+                                            >
+                                                {formatRupiahScaled(cashSummary.cashAllocated)}
+                                            </dd>
+                                        </div>
+                                    ) : null}
+                                    {cashSummary.hasCashRow ? (
+                                        <div className="flex items-baseline justify-between gap-3">
+                                            <dt className="text-muted-foreground">Uang diterima</dt>
+                                            <dd
+                                                id="pos-cash-received"
+                                                className="font-medium tabular-nums text-foreground"
+                                            >
+                                                {formatRupiahScaled(cashSummary.cashReceived)}
+                                                {!cashSummary.hasExplicitCashInput && cashSummary.cashAllocated > 0n ? (
+                                                    <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                                                        (uang pas)
+                                                    </span>
+                                                ) : null}
+                                            </dd>
+                                        </div>
+                                    ) : null}
+                                    {isCashInsufficient ? (
+                                        <div className="flex items-baseline justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2">
+                                            <dt className="font-semibold text-destructive">Uang kurang</dt>
+                                            <dd
+                                                id="pos-cash-shortage"
+                                                className="text-base font-bold tabular-nums text-destructive"
+                                            >
+                                                Kurang {formatRupiahScaled(cashSummary.cashShortage)}
+                                            </dd>
+                                        </div>
+                                    ) : (
+                                        <div
+                                            className={
+                                                changeScaled > 0n
+                                                    ? 'flex items-baseline justify-between gap-3 rounded-md border border-success-text/25 bg-success-bg/40 px-3 py-2'
+                                                    : 'flex items-baseline justify-between gap-3'
+                                            }
+                                        >
+                                            <dt
+                                                className={
+                                                    changeScaled > 0n
+                                                        ? 'font-semibold text-success-text'
+                                                        : 'text-muted-foreground'
+                                                }
+                                            >
+                                                Kembalian
+                                            </dt>
+                                            <dd
+                                                id="pos-change"
+                                                className={
+                                                    changeScaled > 0n
+                                                        ? 'text-lg font-bold tabular-nums text-success-text'
+                                                        : 'text-base font-semibold tabular-nums text-foreground'
+                                                }
+                                            >
+                                                {formatRupiahScaled(changeScaled)}
+                                            </dd>
+                                        </div>
+                                    )}
                                 </dl>
+
+                                {isCashInsufficient ? (
+                                    <Alert id="pos-cash-insufficient-alert" variant="destructive">
+                                        Uang tunai diterima masih kurang {formatRupiahScaled(cashSummary.cashShortage)}.
+                                        Lengkapi uang diterima sebelum menyelesaikan pembayaran.
+                                    </Alert>
+                                ) : null}
 
                                 <p className="text-xs text-muted-foreground">
                                     Angka di atas adalah perkiraan. Total, stok, dan kembalian resmi dihitung backend.
@@ -982,7 +1138,7 @@ export default function SalesIndex({
                                     size="lg"
                                     className="w-full"
                                     loading={submitting}
-                                    disabled={cart.length === 0 || submitting}
+                                    disabled={cart.length === 0 || submitting || isCashInsufficient}
                                 >
                                     {submitting ? 'Memproses checkout…' : 'Selesaikan pembayaran'}
                                 </Button>
@@ -1054,17 +1210,25 @@ export default function SalesIndex({
                                 <dd className="font-medium tabular-nums">{cart.length} baris</dd>
                             </div>
                             <div className="flex justify-between gap-2">
-                                <dt className="text-muted-foreground">Perkiraan total</dt>
-                                <dd className="font-semibold tabular-nums">{formatMoneyScaled(totalScaled)}</dd>
+                                <dt className="text-muted-foreground">Total belanja</dt>
+                                <dd className="font-semibold tabular-nums">{formatRupiahScaled(totalScaled)}</dd>
                             </div>
                             <div className="flex justify-between gap-2">
-                                <dt className="text-muted-foreground">Total alokasi</dt>
-                                <dd className="font-medium tabular-nums">{formatMoneyScaled(allocatedScaled)}</dd>
+                                <dt className="text-muted-foreground">Nominal pembayaran</dt>
+                                <dd className="font-medium tabular-nums">{formatRupiahScaled(allocatedScaled)}</dd>
                             </div>
+                            {cashSummary.hasCashRow ? (
+                                <div className="flex justify-between gap-2">
+                                    <dt className="text-muted-foreground">Uang diterima</dt>
+                                    <dd className="font-medium tabular-nums">
+                                        {formatRupiahScaled(cashSummary.cashReceived)}
+                                    </dd>
+                                </div>
+                            ) : null}
                             <div className="flex justify-between gap-2">
-                                <dt className="text-muted-foreground">Perkiraan kembalian</dt>
+                                <dt className="text-muted-foreground">Kembalian</dt>
                                 <dd className="font-semibold tabular-nums text-success-text">
-                                    {formatMoneyScaled(changeScaled)}
+                                    {formatRupiahScaled(changeScaled)}
                                 </dd>
                             </div>
                         </dl>

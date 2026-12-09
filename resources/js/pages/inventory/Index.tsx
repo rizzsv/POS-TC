@@ -190,7 +190,7 @@ export default function InventoryIndex({ balances, locations, categories, filter
                     <section
                         id="valuation-summary"
                         aria-busy={loading}
-                        className={`grid gap-4 rounded-lg border border-border border-t-2 border-t-surface-taupe bg-card p-4 ${
+                        className={`grid gap-4 rounded-lg border border-border bg-card p-4 ${
                             showCostColumns ? 'sm:grid-cols-2' : 'sm:grid-cols-1'
                         }`}
                     >

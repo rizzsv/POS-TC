@@ -101,7 +101,7 @@ class PosCheckoutFrontend(unittest.TestCase):
         self.page.locator('#pay-amount-0').fill('30000')
         self.page.locator('#pay-cash-0').fill('50000')
         expect(self.page.locator('#pos-payment-remaining')).to_contain_text('20.000')
-        expect(self.page.locator('#pos-change')).to_have_text('20.000')
+        expect(self.page.locator('#pos-change')).to_have_text('Rp20.000')
 
         # Add Row 1 QRIS Manual -> automatically pre-filled with remaining 20.000 (formatted "20.000")
         self.page.get_by_role('button', name='Tambah pembayaran').click()
@@ -305,6 +305,111 @@ class PosCheckoutFrontend(unittest.TestCase):
         expect(self.page.locator('#pay-amount-0')).to_have_value('10.000')
         self.page.locator('#pos-cart tbody tr').first.get_by_role('button', name='Hapus').click()
         expect(self.page.locator('#pay-amount-0')).to_have_value('')
+
+    def test_cash_received_editable_change_breakdown_shortage_and_split_compatibility(self):
+        props = self._pos_props()
+        self.mock_login(payload=harness.inertia('sales/Index', '/pos', props), headers={'X-Inertia': 'true'})
+        self.page.get_by_role('button', name='Masuk').click()
+
+        # 1. Default cash method is active -> #pay-cash-0 is immediately editable without extra dropdown click
+        cash0 = self.page.locator('#pay-cash-0')
+        expect(self.page.locator('#pay-method-0')).to_have_value('pm-cash')
+        expect(cash0).to_be_enabled()
+
+        # Add 1x SKU-01 (20.000) -> single payment auto-syncs to 20.000
+        self.page.get_by_test_id('catalog-SKU-01').click()
+        expect(self.page.locator('#pos-total')).to_have_text('20.000')
+        expect(self.page.locator('#pos-allocated')).to_have_text('Rp20.000')
+
+        # 2 & 3 & 4. Keyboard typing, Backspace, replace, paste, Rupiah formatting & caret
+        cash0.click()
+        cash0.press_sequentially('50000')
+        expect(cash0).to_have_value('50.000')
+        cash0.press('Backspace')
+        expect(cash0).to_have_value('5.000')
+
+        # 7. Insufficient cash (5.000 < 20.000) -> "Uang kurang", shortage Rp15.000, NO negative change, submit disabled
+        expect(self.page.locator('#pos-cash-shortage')).to_have_text('Kurang Rp15.000')
+        expect(self.page.locator('#pos-change')).to_have_count(0)
+        expect(self.page.locator('#pos-cash-insufficient-alert')).to_contain_text('Rp15.000')
+        expect(self.page.locator('#pos-submit')).to_be_disabled()
+        expect(cash0).to_have_attribute('aria-invalid', 'true')
+
+        # 5. Exact cash (paste "20.000") -> change Rp0, breakdown complete, submit enabled
+        cash0.fill('20.000')
+        expect(cash0).to_have_value('20.000')
+        expect(self.page.locator('#pos-cash-received')).to_have_text('Rp20.000')
+        expect(self.page.locator('#pos-change')).to_have_text('Rp0')
+        expect(self.page.locator('#pos-cash-shortage')).to_have_count(0)
+        expect(self.page.locator('#pos-submit')).to_be_enabled()
+
+        # 6. Overpaid cash (replace with keyboard -> 50.000) -> change Rp30.000 highlighted
+        cash0.click()
+        self.page.keyboard.press('Control+a')
+        self.page.keyboard.type('50000')
+        expect(cash0).to_have_value('50.000')
+        expect(self.page.locator('#pos-cash-received')).to_have_text('Rp50.000')
+        expect(self.page.locator('#pos-change')).to_have_text('Rp30.000')
+
+        # 8. Cart total changes (add 2x SKU-01 -> total 60.000) -> cash_received 50.000 is PRESERVED & becomes shortage Rp10.000
+        self.page.get_by_test_id('catalog-SKU-01').click()
+        self.page.get_by_test_id('catalog-SKU-01').click()
+        expect(self.page.locator('#pos-total')).to_have_text('60.000')
+        expect(self.page.locator('#pay-amount-0')).to_have_value('60.000')
+        expect(cash0).to_have_value('50.000')
+        expect(self.page.locator('#pos-cash-shortage')).to_have_text('Kurang Rp10.000')
+        expect(self.page.locator('#pos-submit')).to_be_disabled()
+
+        # 10. Split payment: Row 0 Tunai 40.000 (cash_received 50.000 -> change Rp10.000, NOT compared against 60.000!)
+        self.page.locator('#pay-amount-0').fill('40000')
+        self.page.get_by_role('button', name='Tambah pembayaran').click()
+        self.page.locator('#pay-method-1').select_option('pm-qris')
+        self.page.locator('#pay-account-1').select_option('acc-bank')
+        expect(self.page.locator('#pay-amount-1')).to_have_value('20.000')
+        expect(self.page.locator('#pay-cash-1')).to_be_disabled()
+        expect(self.page.locator('#pos-cash-allocated')).to_have_text('Rp40.000')
+        expect(self.page.locator('#pos-cash-received')).to_have_text('Rp50.000')
+        expect(self.page.locator('#pos-change')).to_have_text('Rp10.000')
+        expect(self.page.locator('#pos-submit')).to_be_enabled()
+
+        # Split payment shortage on cash leg (35.000 < 40.000) -> blocks checkout with Rp5.000 shortage
+        cash0.fill('35000')
+        expect(self.page.locator('#pos-cash-shortage')).to_have_text('Kurang Rp5.000')
+        expect(self.page.locator('#pos-submit')).to_be_disabled()
+
+        # Fix cash_received to 50.000, verify payload contract & double-submit guard
+        cash0.fill('50000')
+        self.page.locator('#pay-account-0').select_option('acc-cash')
+        expect(self.page.locator('#pos-change')).to_have_text('Rp10.000')
+
+        captured = []
+
+        def handle_post(route):
+            if route.request.method == 'POST':
+                captured.append(route.request.post_data_json)
+                route.fulfill(
+                    json=harness.inertia('sales/Receipt', '/pos/sales/sale-1', self._receipt_props()),
+                    headers={'X-Inertia': 'true'},
+                )
+            else:
+                route.continue_()
+
+        self.page.route('**/pos', handle_post)
+        self.page.locator('#pos-submit').click()
+        dialog = self.page.locator('#pos-confirm-dialog')
+        expect(dialog).to_be_visible()
+        expect(dialog).to_contain_text('Rp60.000')
+        expect(dialog).to_contain_text('Rp50.000')
+        expect(dialog).to_contain_text('Rp10.000')
+        self.page.locator('#pos-confirm-submit').click()
+        expect(self.page.locator('#receipt-number')).to_have_text('SJ-20261209-0001')
+
+        # 11 & 12. Single POST sent with exact backend payload contract
+        self.assertEqual(len(captured), 1)
+        self.assertEqual(captured[0]['payments'][0]['amount'], '40000')
+        self.assertEqual(captured[0]['payments'][0]['cash_received'], '50000')
+        self.assertEqual(captured[0]['payments'][1]['amount'], '20000')
+        self.assertNotIn('cash_received', captured[0]['payments'][1])
 
 
 if __name__ == '__main__':
