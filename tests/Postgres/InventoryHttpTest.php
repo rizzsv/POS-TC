@@ -313,6 +313,87 @@ class InventoryHttpTest extends TestCase
     }
 
     /**
+     * CRIT-01: pengguna tanpa `dashboard.view` tidak boleh menerima HPP,
+     * valuasi persediaan, maupun histori cost_events pada payload Inertia.
+     */
+    public function test_inventory_and_card_omit_cost_and_valuation_without_dashboard_view(): void
+    {
+        [$business, $user, $location, $product] = $this->fixture(['products.view', 'products.update']);
+
+        $this->asActor($user)->post('/inventory/opening', [
+            'location_id' => $location->id,
+            'idempotency_key' => 'crit01-no-cost',
+            'physical_date' => now()->format('Y-m-d'),
+            'lines' => [['product_id' => $product->id, 'quantity' => '5', 'inventory_value' => '2500']],
+        ])->assertRedirect();
+
+        $this->asActor($user)
+            ->get('/inventory?location='.$location->id)
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('inventory/Index')
+                ->has('balances', 1)
+                ->where('balances.0.quantity', '5.000000')
+                ->missing('balances.0.inventory_value')
+                ->missing('balances.0.average_unit_cost')
+                ->where('valuation.total_quantity', '5.000000')
+                ->missing('valuation.inventory_value'));
+
+        $this->asActor($user)
+            ->get('/inventory/card?location='.$location->id.'&product='.$product->id)
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('inventory/Card')
+                ->where('balance.quantity', '5.000000')
+                ->missing('balance.inventory_value')
+                ->missing('balance.average_unit_cost')
+                ->has('movements', 1)
+                ->where('movements.0.quantity_after', '5.000000')
+                ->missing('movements.0.value_delta')
+                ->missing('movements.0.inventory_value_after')
+                ->missing('movements.0.average_cost_after')
+                ->has('costEvents', 0));
+    }
+
+    /**
+     * CRIT-01: pengguna dengan `products.view` + `dashboard.view` tetap
+     * menerima data HPP, valuasi persediaan, dan histori HPP lengkap.
+     */
+    public function test_inventory_and_card_include_cost_and_valuation_with_dashboard_view(): void
+    {
+        [$business, $user, $location, $product] = $this->fixture(['products.view', 'products.update', 'dashboard.view']);
+
+        $this->asActor($user)->post('/inventory/opening', [
+            'location_id' => $location->id,
+            'idempotency_key' => 'crit01-with-cost',
+            'physical_date' => now()->format('Y-m-d'),
+            'lines' => [['product_id' => $product->id, 'quantity' => '5', 'inventory_value' => '2500']],
+        ])->assertRedirect();
+
+        $this->asActor($user)
+            ->get('/inventory?location='.$location->id)
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('inventory/Index')
+                ->has('balances', 1)
+                ->where('balances.0.inventory_value', '2500.0000')
+                ->where('balances.0.average_unit_cost', '500.00000000')
+                ->where('valuation.inventory_value', '2500.0000'));
+
+        $this->asActor($user)
+            ->get('/inventory/card?location='.$location->id.'&product='.$product->id)
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('inventory/Card')
+                ->where('balance.inventory_value', '2500.0000')
+                ->where('balance.average_unit_cost', '500.00000000')
+                ->has('movements', 1)
+                ->where('movements.0.value_delta', '2500.0000')
+                ->where('movements.0.average_cost_after', '500.00000000')
+                ->has('costEvents', 1));
+    }
+
+    /**
      * Produk yang sudah punya histori stok tidak boleh dihapus (R6).
      */
     public function test_product_with_stock_history_cannot_be_deleted(): void

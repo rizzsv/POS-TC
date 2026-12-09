@@ -89,37 +89,50 @@ class InventoryController extends Controller
             ->get(['id', 'sku', 'name', 'minimum_stock'])
             ->keyBy('id');
 
-        $rows = $balances->map(static function (InventoryBalance $b) use ($products): array {
+        // FT-08 / CRIT-01: akses HPP dan valuasi mengikuti permission existing `dashboard.view`.
+        $canViewCost = $actor->hasPermission('dashboard.view');
+
+        $rows = $balances->map(static function (InventoryBalance $b) use ($products, $canViewCost): array {
             $product = $products->get($b->product_id);
 
-            return [
+            $row = [
                 'id' => $b->id,
                 'product_id' => $b->product_id,
                 'sku' => $product?->sku,
                 'name' => $product?->name,
                 'minimum_stock' => (string) ($product?->getAttribute('minimum_stock') ?? '0'),
                 'quantity' => (string) $b->quantity,
-                'inventory_value' => (string) $b->inventory_value,
-                'average_unit_cost' => (string) $b->average_unit_cost,
                 // Perbandingan memakai decimal: kuantitas dan batas minimum
                 // tidak boleh melewati cast float.
                 'is_low' => $product !== null && InventoryMath::qty($b->quantity)
                     ->isLessThanOrEqualTo(InventoryMath::qty($product->minimum_stock)),
             ];
+
+            if ($canViewCost) {
+                $row['inventory_value'] = (string) $b->inventory_value;
+                $row['average_unit_cost'] = (string) $b->average_unit_cost;
+            }
+
+            return $row;
         });
+
+        $valuation = [
+            'total_quantity' => (string) InventoryMath::qty(
+                $balances->sum(fn (InventoryBalance $b): string => (string) $b->quantity) ?: '0',
+            ),
+        ];
+
+        if ($canViewCost) {
+            // FT-08: total valuasi lokasi terpilih, dihitung dari nilai
+            // persediaan otoritatif — bukan dari HPP yang sudah dibulatkan.
+            $valuation['inventory_value'] = (string) InventoryMath::value(
+                $balances->sum(fn (InventoryBalance $b): string => (string) $b->inventory_value) ?: '0',
+            );
+        }
 
         return Inertia::render('inventory/Index', [
             'balances' => $rows,
-            // FT-08: total valuasi lokasi terpilih, dihitung dari nilai
-            // persediaan otoritatif — bukan dari HPP yang sudah dibulatkan.
-            'valuation' => [
-                'inventory_value' => (string) InventoryMath::value(
-                    $balances->sum(fn (InventoryBalance $b): string => (string) $b->inventory_value) ?: '0',
-                ),
-                'total_quantity' => (string) InventoryMath::qty(
-                    $balances->sum(fn (InventoryBalance $b): string => (string) $b->quantity) ?: '0',
-                ),
-            ],
+            'valuation' => $valuation,
             'locations' => $locations,
             'categories' => Category::query()
                 ->where('business_id', $actor->business_id)
@@ -164,6 +177,10 @@ class InventoryController extends Controller
             ->where('id', $productId)
             ->first(['id', 'sku', 'name']);
 
+        // FT-08 / CRIT-01: data HPP, valuasi, dan histori HPP hanya dikirim
+        // untuk pengguna yang memiliki permission existing `dashboard.view`.
+        $canViewCost = $actor->hasPermission('dashboard.view');
+
         $movements = [];
 
         if ($product !== null && $locationId !== '') {
@@ -174,26 +191,33 @@ class InventoryController extends Controller
                 ->orderBy('posted_at')
                 ->orderBy('id')
                 ->get()
-                ->map(static fn (StockMovement $m): array => [
-                    'id' => (string) $m->getKey(),
-                    'movement_type' => (string) $m->getAttribute('movement_type'),
-                    'source_reference' => (string) $m->getAttribute('source_reference'),
-                    // `date` dan `datetime` pada cast mengembalikan string saat
-                    // diserialisasi, jadi nilai dibaca apa adanya.
-                    'physical_date' => (string) $m->getAttribute('physical_date'),
-                    'posted_at' => (string) $m->getAttribute('posted_at'),
-                    'quantity_delta' => (string) $m->getAttribute('quantity_delta'),
-                    'value_delta' => (string) $m->getAttribute('value_delta'),
-                    'quantity_after' => (string) $m->getAttribute('quantity_after'),
-                    'inventory_value_after' => (string) $m->getAttribute('inventory_value_after'),
-                    'average_cost_after' => (string) $m->getAttribute('average_cost_after'),
-                ])
+                ->map(static function (StockMovement $m) use ($canViewCost): array {
+                    $row = [
+                        'id' => (string) $m->getKey(),
+                        'movement_type' => (string) $m->getAttribute('movement_type'),
+                        'source_reference' => (string) $m->getAttribute('source_reference'),
+                        // `date` dan `datetime` pada cast mengembalikan string saat
+                        // diserialisasi, jadi nilai dibaca apa adanya.
+                        'physical_date' => (string) $m->getAttribute('physical_date'),
+                        'posted_at' => (string) $m->getAttribute('posted_at'),
+                        'quantity_delta' => (string) $m->getAttribute('quantity_delta'),
+                        'quantity_after' => (string) $m->getAttribute('quantity_after'),
+                    ];
+
+                    if ($canViewCost) {
+                        $row['value_delta'] = (string) $m->getAttribute('value_delta');
+                        $row['inventory_value_after'] = (string) $m->getAttribute('inventory_value_after');
+                        $row['average_cost_after'] = (string) $m->getAttribute('average_cost_after');
+                    }
+
+                    return $row;
+                })
                 ->all();
         }
 
         $costEvents = [];
 
-        if ($product !== null && $locationId !== '') {
+        if ($canViewCost && $product !== null && $locationId !== '') {
             $costEvents = CostEvent::query()
                 ->where('business_id', $actor->business_id)
                 ->where('location_id', $locationId)
@@ -222,6 +246,19 @@ class InventoryController extends Controller
                 ->first()
             : null;
 
+        $balancePayload = null;
+
+        if ($balance !== null) {
+            $balancePayload = [
+                'quantity' => (string) $balance->quantity,
+            ];
+
+            if ($canViewCost) {
+                $balancePayload['inventory_value'] = (string) $balance->inventory_value;
+                $balancePayload['average_unit_cost'] = (string) $balance->average_unit_cost;
+            }
+        }
+
         return Inertia::render('inventory/Card', [
             'locations' => $locations,
             'products' => Product::query()
@@ -237,11 +274,7 @@ class InventoryController extends Controller
                 'sku' => $product->sku,
                 'name' => $product->name,
             ],
-            'balance' => $balance === null ? null : [
-                'quantity' => (string) $balance->quantity,
-                'inventory_value' => (string) $balance->inventory_value,
-                'average_unit_cost' => (string) $balance->average_unit_cost,
-            ],
+            'balance' => $balancePayload,
             'movements' => $movements,
             'costEvents' => $costEvents,
         ]);
