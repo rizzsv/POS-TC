@@ -13,6 +13,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libzip-dev \
     libonig-dev \
     libcurl4-openssl-dev \
+    libfreetype6-dev \
+    libjpeg62-turbo-dev \
+    libpng-dev \
     $PHPIZE_DEPS \
     && docker-php-ext-install -j"$(nproc)" \
         bcmath \
@@ -23,8 +26,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         pcntl \
         pdo_pgsql \
         zip \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install -j"$(nproc)" gd \
     && pecl install redis \
     && docker-php-ext-enable redis \
+    && apt-get install -y --no-install-recommends \
+        libfreetype6 \
+        libjpeg62-turbo \
+        libpng16-16 \
     && apt-get purge -y --auto-remove \
         $PHPIZE_DEPS \
         libicu-dev \
@@ -32,6 +41,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libzip-dev \
         libonig-dev \
         libcurl4-openssl-dev \
+        libfreetype6-dev \
+        libjpeg62-turbo-dev \
+        libpng-dev \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer

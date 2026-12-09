@@ -10,6 +10,7 @@ use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PurchaseController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\UnitController;
@@ -164,5 +165,18 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::middleware('permission:dashboard.view')->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard.index');
         Route::get('/dashboard/{indicator}', [DashboardController::class, 'drilldown'])->name('dashboard.drilldown');
+    });
+
+    // FT-18: laporan dan ekspor. Tujuh kategori Handbook v2.0 halaman 10.
+    // `reports.view` untuk membaca, `reports.export` untuk menarik ke berkas;
+    // keduanya hanya dipegang Owner.
+    Route::middleware('permission:reports.view')->group(function () {
+        Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+        Route::get('/reports/{report}', [ReportController::class, 'show'])->name('reports.show');
+    });
+
+    Route::middleware('permission:reports.export')->group(function () {
+        Route::get('/reports/{report}/export', [ReportController::class, 'export'])->name('reports.export');
+        Route::get('/reports/downloads/{export}', [ReportController::class, 'download'])->name('reports.download');
     });
 });
