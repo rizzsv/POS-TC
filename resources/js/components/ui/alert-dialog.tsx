@@ -37,7 +37,11 @@ function AlertDialogContent({
         }}
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event)
-          if (!event.defaultPrevented && openerRef.current?.isConnected) {
+          if (
+            !event.defaultPrevented &&
+            openerRef.current?.isConnected &&
+            document.activeElement?.getAttribute("aria-invalid") !== "true"
+          ) {
             event.preventDefault()
             openerRef.current.focus()
           }
