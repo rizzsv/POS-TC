@@ -15,6 +15,9 @@ jobs:
   php:
     name: PHP — Pint, PHPStan, PHPUnit
     runs-on: ubuntu-latest
+    # Durasi terukur lokal: ~14.5 menit (Unit/Feature + Postgres/Concurrency + Build);
+    # batas 25 menit memberi margin ~1.7x tanpa menutupi job yang menggantung.
+    timeout-minutes: 25
 
     # Redis nyata untuk rate limiter login dan LoginRateLimiterTest.
     # Test berjalan langsung di runner (bukan di dalam container), sehingga
@@ -52,10 +55,9 @@ jobs:
           # composer.json allows ^8.3, but composer.lock pins symfony/* to v8.2.0,
           # which requires php >=8.4.1. The lockfile was resolved under 8.4.
           php-version: '8.4'
-          # redis = ekstensi phpredis, dipakai config/database.php
-          # (REDIS_CLIENT default "phpredis") dan dites langsung oleh
-          # LoginRateLimiterTest lewat kelas \Redis.
-          extensions: pdo_pgsql, pgsql, pdo_sqlite, sqlite3, mbstring, intl, bcmath, zip, curl, redis
+          # Ekstensi wajib sesuai composer.json/composer.lock (termasuk gd untuk
+          # PhpSpreadsheet/DomPDF dan phpredis untuk LoginRateLimiter).
+          extensions: pdo_pgsql, pgsql, pdo_sqlite, sqlite3, mbstring, intl, bcmath, zip, curl, gd, redis
           coverage: none
 
       - name: Get Composer cache directory
@@ -70,6 +72,7 @@ jobs:
           restore-keys: ${{ runner.os }}-composer-
 
       - name: Install Composer dependencies
+        timeout-minutes: 5
         run: composer install --no-interaction --no-progress --prefer-dist
 
       - name: Setup Node
@@ -79,11 +82,13 @@ jobs:
           cache: npm
 
       - name: Install Node dependencies
+        timeout-minutes: 5
         run: npm ci
 
       # The feature test renders app.blade.php, which uses @vite(...).
       # That requires public/build/manifest.json, so the build must come first.
       - name: Vite production build
+        timeout-minutes: 8
         run: npm run build
 
       - name: Prepare environment
@@ -96,27 +101,46 @@ jobs:
           cp .env.example .env
           php artisan key:generate
 
-      - name: Verify Redis is reachable
+      - name: Verify required PHP extensions, PostgreSQL, and Redis
+        timeout-minutes: 2
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: '5432'
+          DB_DATABASE: temancanggih_test
+          DB_USERNAME: temancanggih
+          DB_PASSWORD: ci_test_password
+          REDIS_HOST: 127.0.0.1
+          REDIS_PORT: '6379'
         run: |
-          php -r 'exit(extension_loaded("redis") ? 0 : 1);' || {
-            echo "Ekstensi phpredis tidak tersedia" >&2; exit 1;
-          }
           php -r '
+            foreach (["pdo_pgsql", "gd", "redis", "bcmath", "intl", "zip"] as $ext) {
+              if (!extension_loaded($ext)) {
+                fwrite(STDERR, "Ekstensi PHP wajib tidak tersedia: {$ext}\n");
+                exit(1);
+              }
+            }
+            $pdo = new PDO("pgsql:host=" . getenv("DB_HOST") . ";port=" . getenv("DB_PORT") . ";dbname=" . getenv("DB_DATABASE"), getenv("DB_USERNAME"), getenv("DB_PASSWORD"));
+            $pdo->query("SELECT 1");
+            echo "PostgreSQL OK\n";
             $r = new Redis();
             $r->connect(getenv("REDIS_HOST") ?: "127.0.0.1", (int) (getenv("REDIS_PORT") ?: 6379), 2.0);
             echo "Redis PING: ", $r->ping(), PHP_EOL;
           '
 
       - name: Laravel Pint
+        timeout-minutes: 3
         run: composer format:check
 
       - name: PHPStan
+        timeout-minutes: 5
         run: composer analyse
 
       - name: PHPUnit (Unit & Feature)
+        timeout-minutes: 5
         run: composer test
 
       - name: PHPUnit (PostgreSQL & Concurrency)
+        timeout-minutes: 18
         env:
           DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
@@ -132,6 +156,7 @@ jobs:
   frontend:
     name: Frontend — Oxlint, TypeScript, Vite build
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
 
@@ -142,13 +167,17 @@ jobs:
           cache: npm
 
       - name: Install Node dependencies
+        timeout-minutes: 5
         run: npm ci
 
       - name: Oxlint
+        timeout-minutes: 2
         run: npm run lint
 
       - name: TypeScript typecheck
+        timeout-minutes: 3
         run: npm run typecheck
 
       - name: Vite production build
+        timeout-minutes: 8
         run: npm run build
