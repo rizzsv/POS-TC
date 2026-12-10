@@ -79,9 +79,7 @@ final class SpreadsheetSanitizer
                 continue;
             }
 
-            if (is_string($value)) {
-                $row[$key] = self::text($value);
-            }
+            $row[$key] = self::text($value);
         }
 
         return $row;

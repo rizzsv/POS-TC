@@ -20,6 +20,19 @@ jobs:
     # Test berjalan langsung di runner (bukan di dalam container), sehingga
     # service diakses pada 127.0.0.1 dengan port yang dipetakan di bawah.
     services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: temancanggih_test
+          POSTGRES_USER: temancanggih
+          POSTGRES_PASSWORD: ci_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U temancanggih -d temancanggih_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
       redis:
         image: redis:7-alpine
         ports:
@@ -42,7 +55,7 @@ jobs:
           # redis = ekstensi phpredis, dipakai config/database.php
           # (REDIS_CLIENT default "phpredis") dan dites langsung oleh
           # LoginRateLimiterTest lewat kelas \Redis.
-          extensions: pdo_sqlite, sqlite3, mbstring, intl, bcmath, zip, curl, redis
+          extensions: pdo_pgsql, pgsql, pdo_sqlite, sqlite3, mbstring, intl, bcmath, zip, curl, redis
           coverage: none
 
       - name: Get Composer cache directory
@@ -100,8 +113,21 @@ jobs:
       - name: PHPStan
         run: composer analyse
 
-      - name: PHPUnit
+      - name: PHPUnit (Unit & Feature)
         run: composer test
+
+      - name: PHPUnit (PostgreSQL & Concurrency)
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: '5432'
+          DB_DATABASE: temancanggih_test
+          DB_USERNAME: temancanggih
+          DB_PASSWORD: ci_test_password
+          REDIS_HOST: 127.0.0.1
+          REDIS_PORT: '6379'
+          REDIS_CLIENT: phpredis
+        run: php vendor/bin/phpunit -c phpunit.concurrency.xml
 
   frontend:
     name: Frontend — Oxlint, TypeScript, Vite build

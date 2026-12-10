@@ -379,13 +379,17 @@ class ReportController extends Controller
      */
     private function exportRows(User $actor): array
     {
-        return ReportExport::query()
+        $exports = ReportExport::query()
             ->where('requested_by', $actor->id)
             ->where('business_id', $actor->business_id)
             ->orderByDesc('created_at')
             ->limit(20)
-            ->get(['id', 'report', 'format', 'status', 'row_count', 'size', 'original_name', 'expires_at', 'created_at'])
-            ->map(static fn (ReportExport $e): array => [
+            ->get(['id', 'report', 'format', 'status', 'row_count', 'size', 'original_name', 'expires_at', 'created_at']);
+
+        $rows = [];
+
+        foreach ($exports as $e) {
+            $rows[] = [
                 'id' => $e->id,
                 'report' => $e->report,
                 'report_title' => ReportCatalog::title($e->report),
@@ -397,8 +401,10 @@ class ReportController extends Controller
                 'expires_at' => $e->expires_at?->toDateTimeString(),
                 'created_at' => $e->created_at?->toDateTimeString(),
                 'downloadable' => $e->isDownloadable(),
-            ])
-            ->all();
+            ];
+        }
+
+        return $rows;
     }
 
     /**

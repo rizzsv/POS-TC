@@ -33,7 +33,9 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // FT-21: file privat tidak boleh disajikan langsung lewat disk;
+            // seluruh unduhan wajib lewat controller yang berotorisasi.
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],

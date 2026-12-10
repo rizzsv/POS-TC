@@ -4,6 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
 use Tests\Support\BuildsIdentityData;
 use Tests\TestCase;
 
@@ -228,7 +229,7 @@ class AuthenticationTest extends TestCase
 
         $response = $this->actAsAuthenticated($user)->get('/users');
 
-        $response->assertOk()->assertInertia(function (\Inertia\Testing\AssertableInertia $page): void {
+        $response->assertOk()->assertInertia(function (AssertableInertia $page): void {
             $page->where('auth.user', ['name' => 'Budi Viewer'])
                 ->where('auth.permissions', ['users.view'])
                 ->missing('auth.user.email')

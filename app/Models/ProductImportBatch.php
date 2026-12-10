@@ -6,9 +6,14 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * Batch impor master barang (FT-19).
+ *
+ * @property Carbon|null $validated_at
+ * @property Carbon|null $posting_started_at
+ * @property Carbon|null $posted_at
  *
  * Status mengikuti mesin eksplisit:
  *

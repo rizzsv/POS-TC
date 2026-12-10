@@ -136,7 +136,7 @@ final class CsvParser
     {
         $firstLine = strtok($content, "\r\n");
 
-        if ($firstLine === false || $firstLine === '') {
+        if ($firstLine === false) {
             return null;
         }
 

@@ -681,16 +681,22 @@ class ProductImportHttpTest extends TestCase
     {
         $f = $this->fixture();
 
-        // 1. Non-CSV binary (PNG header dengan ekstensi .png) ditolak di parser -> batch rejected, 0 produk baru
-        $png = \Illuminate\Http\UploadedFile::fake()->createWithContent('gambar.png', "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR");
-        $this->as($f['owner'])->post('/products/import', ['file' => $png])->assertRedirect();
+        // 1a. Non-CSV extension (.png) ditolak di lapisan FormRequest (FT-21) tanpa membuat batch.
+        $png = UploadedFile::fake()->createWithContent('gambar.png', "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR");
+        $this->as($f['owner'])->post('/products/import', ['file' => $png])
+            ->assertSessionHasErrors('file');
+        $this->assertSame(0, ProductImportBatch::query()->count());
+
+        // 1b. Binary disamarkan sebagai .csv tetap ditolak di parser -> batch rejected, 0 produk baru.
+        $disguisedPng = UploadedFile::fake()->createWithContent('gambar.csv', "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR");
+        $this->as($f['owner'])->post('/products/import', ['file' => $disguisedPng])->assertRedirect();
         $batch = ProductImportBatch::query()->latest('created_at')->firstOrFail();
         $this->assertSame(ProductImportBatch::STATUS_REJECTED, $batch->status);
         $this->assertFalse($batch->isPostable());
 
         // 2. File melebihi batas ukuran (MAX_BYTES + 1 KB) ditolak FormRequest validasi `file`
         $oversizedKb = (int) (ProductImportService::MAX_BYTES / 1024) + 10;
-        $big = \Illuminate\Http\UploadedFile::fake()->create('terlalu-besar.csv', $oversizedKb, 'text/csv');
+        $big = UploadedFile::fake()->create('terlalu-besar.csv', $oversizedKb, 'text/csv');
         $this->as($f['owner'])->post('/products/import', ['file' => $big])
             ->assertSessionHasErrors('file');
     }

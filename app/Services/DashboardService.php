@@ -299,10 +299,10 @@ class DashboardService
             ->map(static fn (InventoryBalance $row): array => [
                 'product_id' => (string) $row->product_id,
                 'location_id' => (string) $row->location_id,
-                'sku' => (string) $row->sku,
-                'name' => (string) $row->name,
+                'sku' => (string) $row->getAttribute('sku'),
+                'name' => (string) $row->getAttribute('name'),
                 'quantity' => (string) InventoryMath::qty($row->quantity),
-                'minimum_stock' => (string) InventoryMath::qty((string) $row->minimum_stock),
+                'minimum_stock' => (string) InventoryMath::qty((string) $row->getAttribute('minimum_stock')),
             ])
             ->all();
     }

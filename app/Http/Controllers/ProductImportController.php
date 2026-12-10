@@ -13,7 +13,6 @@ use App\Models\User;
 use App\Services\Import\ProductImportColumns;
 use App\Services\Import\ProductImportService;
 use App\Services\Import\ProductImportValidator;
-use App\Services\RequestAccessContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -43,7 +42,6 @@ class ProductImportController extends Controller
 
     public function __construct(
         private readonly ProductImportService $imports,
-        private readonly RequestAccessContext $access,
     ) {}
 
     /**

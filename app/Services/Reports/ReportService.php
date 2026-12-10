@@ -45,7 +45,6 @@ class ReportService
 {
     public function __construct(
         private readonly DashboardService $dashboard,
-        private readonly CashService $cash,
     ) {}
 
     /**

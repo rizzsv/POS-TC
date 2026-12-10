@@ -33,9 +33,6 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class ExportService
 {
-    /** Jumlah baris per potongan saat membaca dari database. */
-    private const CHUNK = 500;
-
     public function __construct(
         private readonly ReportService $reports,
     ) {}

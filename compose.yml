@@ -1,4 +1,6 @@
-﻿name: pos-tc
+﻿# Konfigurasi Docker khusus pengembangan lokal (BUKAN untuk produksi).
+# Di produksi wajib set APP_ENV=production dan APP_DEBUG=false.
+name: pos-tc
 
 services:
   app:
@@ -66,7 +68,7 @@ services:
       - queue:work
       - --sleep=3
       - --tries=3
-      - --timeout=90
+      - --timeout=300
     volumes:
       - ./:/var/www/html
       # Volume yang sama dengan app agar dependensi dan cache bootstrap

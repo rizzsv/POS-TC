@@ -31,6 +31,7 @@ class StoreProductImportRequest extends FormRequest
             'file' => [
                 'required',
                 'file',
+                'extensions:csv',
                 'max:'.(ProductImportService::MAX_BYTES / 1024),
             ],
         ];
@@ -43,6 +44,7 @@ class StoreProductImportRequest extends FormRequest
     {
         return [
             'file.required' => 'Pilih file CSV terlebih dahulu.',
+            'file.extensions' => 'Hanya file berekstensi .csv yang diizinkan.',
             'file.max' => 'Ukuran file melebihi batas '.(ProductImportService::MAX_BYTES / 1024 / 1024).' MB.',
         ];
     }

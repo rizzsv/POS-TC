@@ -5,9 +5,13 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
 /**
  * Berkas ekspor laporan (FT-18).
+ *
+ * @property Carbon|null $expires_at
+ * @property Carbon|null $completed_at
  *
  * Pemilik berkas adalah `requested_by`. Status menentukan apakah berkas boleh
  * diunduh, bukan sekadar keberadaan berkas di disk:

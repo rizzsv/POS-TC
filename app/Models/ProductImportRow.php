@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Satu baris hasil parse impor master barang (FT-19).
  *
+ * @property int $line_number
+ * @property array<string, string>|null $normalized
+ *
  * `raw` menyimpan sel mentah dan `normalized` menyimpan hasil olahan validator.
  * Keduanya disimpan agar posting dapat memakai hasil yang sudah dinilai tanpa
  * membaca ulang file, sementara pengguna tetap dapat meninjau apa yang dibaca

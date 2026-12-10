@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\ApiDocumentationController;
+use App\Http\Controllers\HealthController;
+use App\Http\Middleware\AttachRequestId;
 use App\Http\Middleware\EnsureEnvironment;
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureUserIsActive;
@@ -17,6 +19,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // Route dokumentasi API (Swagger UI + OpenAPI) hanya didaftarkan pada
         // environment local agar tidak pernah hidup di production.
         then: function (): void {
+            // FT-21: health check terpisah tanpa middleware session/auth.
+            Route::get('/health/live', [HealthController::class, 'live'])->name('health.live');
+            Route::get('/health/ready', [HealthController::class, 'ready'])->name('health.ready');
+
             Route::middleware('env:local')->group(function (): void {
                 Route::get('/docs/api', [ApiDocumentationController::class, 'ui'])->name('docs.ui');
                 Route::get('/docs/api/openapi.yaml', [ApiDocumentationController::class, 'spec'])->name('docs.openapi');
@@ -26,6 +32,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(AttachRequestId::class);
+
         $middleware->web(append: [
             HandleInertiaRequests::class,
             PreventAuthenticatedResponseCaching::class,
