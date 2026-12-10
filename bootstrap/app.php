@@ -11,6 +11,7 @@ use App\Http\Middleware\PreventAuthenticatedResponseCaching;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -32,6 +33,15 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // P0: batasi header proxy yang dipercaya hanya ke 4 header standar;
+        // daftar IP/CIDR dibaca dari `config('trustedproxy.proxies')` (TRUSTED_PROXIES).
+        $middleware->trustProxies(
+            headers: Request::HEADER_X_FORWARDED_FOR
+                | Request::HEADER_X_FORWARDED_HOST
+                | Request::HEADER_X_FORWARDED_PORT
+                | Request::HEADER_X_FORWARDED_PROTO,
+        );
+
         $middleware->prepend(AttachRequestId::class);
 
         $middleware->web(append: [
