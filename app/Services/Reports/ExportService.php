@@ -4,6 +4,7 @@ namespace App\Services\Reports;
 
 use App\Models\ReportExport;
 use App\Models\User;
+use App\Support\RuntimeExtensionGuard;
 use Carbon\CarbonImmutable;
 use Dompdf\Dompdf;
 use Illuminate\Support\Facades\Storage;
@@ -230,6 +231,8 @@ class ExportService
         string $path,
         bool $includeHpp,
     ): array {
+        RuntimeExtensionGuard::requireExtension('gd', 'ekspor laporan XLSX');
+
         $disk = Storage::disk('local');
         $disk->makeDirectory('reports');
 
@@ -337,6 +340,8 @@ class ExportService
         string $path,
         bool $includeHpp,
     ): array {
+        RuntimeExtensionGuard::requireExtension('gd', 'ekspor laporan PDF');
+
         $disk = Storage::disk('local');
         $disk->makeDirectory('reports');
 
