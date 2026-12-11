@@ -1,0 +1,79 @@
+# Template TLS Nginx untuk staging/production — AKTIFKAN SETELAH DOMAIN & DNS SIAP.
+# Jangan membuat sertifikat palsu; terbitkan via Certbot / Let's Encrypt:
+#   certbot certonly --webroot -w /var/www/certbot -d staging.example.com
+# Dry-run pembaruan otomatis:
+#   certbot renew --dry-run
+
+server {
+    listen 80;
+    server_name staging.example.com;
+    server_tokens off;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name staging.example.com;
+    root /var/www/html/public;
+    index index.php;
+    server_tokens off;
+
+    ssl_certificate /etc/letsencrypt/live/staging.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/staging.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_stapling on;
+    ssl_stapling_verify on;
+
+    # HSTS bertahap: aktifkan HANYA setelah HTTPS terbukti stabil.
+    # Mulai max-age pendek (300 detik), TANPA preload & TANPA includeSubDomains
+    # kecuali disetujui eksplisit oleh Owner.
+    # add_header Strict-Transport-Security "max-age=300" always;
+
+    client_max_body_size 10m;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+
+    location ^~ /build/assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri =404;
+    }
+
+    location ~ /\.(?!well-known).* { deny all; return 404; }
+    location ~* ^/(storage|vendor|bootstrap|config|database|routes|tests)/ { deny all; return 404; }
+    location ~* \.(env|log|sql|bak|dump|ini|yml|yaml|lock)$ { deny all; return 404; }
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location ~ \.php$ {
+        try_files $uri =404;
+        fastcgi_pass app:9000;
+        fastcgi_index index.php;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        fastcgi_param DOCUMENT_ROOT $realpath_root;
+        fastcgi_param HTTP_X_FORWARDED_FOR $proxy_add_x_forwarded_for;
+        fastcgi_param HTTP_X_FORWARDED_PROTO https;
+        fastcgi_param HTTP_X_FORWARDED_HOST $host;
+        fastcgi_param HTTP_X_FORWARDED_PORT 443;
+        fastcgi_read_timeout 65s;
+        fastcgi_send_timeout 65s;
+        fastcgi_connect_timeout 10s;
+    }
+}
